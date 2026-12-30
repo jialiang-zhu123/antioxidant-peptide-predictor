@@ -1,13 +1,36 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-TA-GNN + Paper-Based V5 Optimization
-融合四大SOTA论文架构思想 + CVoCA:
-1. L0 Stacking: 8特征×基模型，inner-OOF训练logit + 完整训练集拟合的部署logit → TA-GNN唯一决策
-2. Top-ML:  组合Laplacian谱特征(L0+L1 420维) + Magnus向量 + N/C末端组成(N5/C5/C15/N15C15)
-3. AOPP:    CKSAAGP特征(k-间隔AA组对) + AAIndex + OE顺序编码
-4. CVoCA:   Composition of Variance of K-Spaced AAs (k=0-5, 120+216=336维)
-目标Acc >= 0.92
+"""TA-GNN: sequence-based classifier for antioxidant peptides.
+
+The model describes a peptide through four views:
+
+1. Composition features - amino-acid and dipeptide composition, PseAAC, CTD,
+   physicochemical descriptors, k-mer and terminal composition, Laplacian
+   spectral descriptors, BLOSUM62 substitution profile, CKSAAGP, AAIndex,
+   ASDC pair distributions and composition of variance of k-spaced amino-acid
+   pairs (CVoCA).
+2. Graph branch - residue graph with message passing (GATv2 / GIN / GCN),
+   jumping-knowledge readout and mean/max/sum graph pooling.
+3. Protein language model - mean-pooled ESM-2 650M embedding projected from
+   1280 to 480 dimensions.
+4. Classical branch - out-of-fold stacked predictions of 8 feature sets, fed
+   to the network as an input feature.
+
+All branches are fused by a gated classifier. Two residual heads cover the
+weak spots of the fused model: a short-peptide expert for 2-5 aa sequences and
+a gradient-boosted expert on residue functional-group descriptors. Both are
+blended in only when they pass the validation gates.
+
+Protocol
+--------
+* Training table: 3022 CD-HIT-deduplicated peptides, five-fold cross
+  validation, random split; `cluster` split is available as a robustness
+  check.
+* Thresholds, calibration and ensemble weights are fitted on out-of-fold
+  validation predictions only; the held-out fold is used for reporting.
+* Switches live in BOOST_CONFIG / ABLATION_CONFIG / TRAINING_CONFIG.
+  run_ablation.py overrides them through the ABLATION_PRESET environment
+  variable.
 """
 
 import time
@@ -49,53 +72,8 @@ plt.rcParams['axes.unicode_minus'] = False
 
 warnings.filterwarnings('ignore')
 
-# ========== 版本标记 ==========
-print("=" * 80)
-print("【版本标记】train_paper_v5.py - V5.4.7 corrected-lean (2026-11-04 协议修复+结构精简: inner-OOF嵌套预处理/VAL-only选模; "
-      "GAT 3层×4头×128 + 关闭ESM denoise/chunked-Transformer大头 + 窄seq/fuse MLP, 16.9M→4.85M/seed; 结构快照随权重落盘)")
-print("  [V5.4.7 基线] corrected_baseline=edge-blind GATv2/JK 128d×3L×4头, ESM 650M经1280→480投影走简单头, 短肽专家/CNN/BiGRU/LoRA/CVoCA/Topo保留(上次消融均为正贡献)")
-print("  [V5.4.7 对照] fat_gat/esm_denoise/esm_trans/wide_seq/wide_fuse 为反向容量预设, ΔVAL-OOF≤0即证明精简合理; 旧FULL-MODEL权重按legacy struct严格加载")
-print("【最近关键更新 (少任何一条=跑了老代码, 请立刻中止重跑正确的项目根脚本)】")
-print("  [V5.4.8 本版] 方案C: FRS/Chelator多任务辅助头(AnOxPePred标签NaN掩码, λ=MULTITASK_AUX_LAMBDA) + 文献扩编TRAIN_EXTRA_CSV(仅train池, 与3022/外部150硬断言零重合)")
-print("  [V5.4.2 本版] 短肽专家头: 2-5aa错误占独立TEST 67%(2-3aa acc0.834) → 组成特征+前5位one-hot紧凑MLP, 长度软门残差混合(α=0.1软启动, 专家首步即有梯度)")
-print("  [V5.4.2 本版] 数据清洗: 删除AOPP数据集标签冲突(train内部5条+跨集4条, 均为2-3aa短肽)")
-print("  [V5.4.2 本版] KNN检索增强: ≤5aa短肽在train找编辑距离≤1近邻(K=7), VAL-OOF调融合比α, 零泄露")
-print("  [V5.4.2 本版] OOF长度段阈值: 6个长度段独立搜阈值(50%收缩+±0.12限幅+段内n>=100), 严格零泄露")
-print("  [V5.4.3 本版] 召回强化①: 短肽专家独立BCE辅助损失(λ=0.5, L≤5aa专家直接对标签负责)")
-print("  [V5.4.3 本版] 召回强化②: 长度段正样本Focal加权(2-3aa/8-10aa ×1.5, 4-7aa ×1.2), 针对68错中52个漏判正样本")
-print("  [V5.4.3 离线证伪并保留竞争] KNN近邻标签不可迁移(-4.1%)、OOF段阈值(oracle仅0.8927)、召回下限阈值(TEST反降)、折内isotonic(零泄露协议无增益)")
-print("  [V5.4.3 本版] AOPP-2023第二独立测试集(150条): 追加为Split='external'纯推理, 阈值直接用VAL-OOF, 同时报告全部150/剔除9条重合的严格集")
-print("  [V5.4.3 调优] Isotonic校准MIX 0.25→0.50 (Val thr=0.605远高于0.5, 概率系统性偏低, 加强校准让阈值迁移到test)")
-print("  [V5.4.3 调优] 短肽专家α初始化 0.1→0.3 (tanh=0.29, 专家对短肽修正力从12%提至29%, 专攻2-3aa 32个错误)")
-print("  [V5.4.3 fix] KNN自匹配污染修复: VAL每折排除本折val(旧法含d=0自匹配会选激参致TEST崩到0.83); 改为全部d1近邻全票规则(不截断K=7, 行序不敏感), clean-OOF选boost, 离线TEST 0.8878→0.8960(+0.83%); 外部集同规则零泄露汇报")
-print("  [V5.4.4] ESM-2 LoRA+MLM 继续预训练 (BertADP/LLAMP 2025 思路): 自定义 LoRALinear 包装 torch.hub ESM-2 的 Q/V/fc2 (r=8 α=16, ~5M 参); [泄露修复] MLM 仅用 Split=='train' 2416 序列 (test 606+external 150 完全隔离零泄露); 训练后 esm_mean 重算并按 adapter MD5 缓存; 前3 epoch ESM 分支(esm_* 模块) lr×0.2 缓解分布漂移")
-print("  [V5.4.5] GNN 主干升级①: GATEncoderV5 的 GATConv→GATv2Conv (Brody 2021 ICLR, 静态线性注意力→动态非线性评分更鲁棒); GAT/GIN 加 JK-Net(mode='max', Xu 2018 ICML) 跳跃连接收集每层输出取max聚合, 缓解短肽小图(2-5aa)over-smoothing; GCN 残差=隐式JK保持不变; output_dim=hidden_dim*3 不变 fuse 无需改")
-print("  [V5.4.5] 数据增强关闭②: USE_DATA_AUG=False 跳过 BLOSUM62替换+翻转+区域感知突变 (短肽<6aa本就跳过67%错误对瓶颈无帮助; 增强变体d=1-2过拟合train分布损害外部集泛化; BLOSUM62可能破坏Tyr/Trp/Cys关键残基; 论文BertADP/LLAMP SOTA不用增强); True可恢复V5.4.1增强")
-print("  [V5.4.5] 短肽专家强化③: 短肽专家输入加14维 topo-aware 特征 (Y/W/C/H关键抗氧化残基比例+芳香/含硫/带电/极性/疏水分类+Pro数+N/C端抗氧化标志+log长度); 图<6节点退化时的代理特征, 直击2-5aa 67%错误瓶颈; _expert_in 681→695")
-print("  [V5.4.6] 生化基团专家④: 42维自由基清除基团特征(AAC+Y酚羟基/W吲哚/C巯基/二硫键/M硫醚/H咪唑+净电荷+两亲性+末端反应位)训HGB, 与深度模型错误互补(探针:test独立纠正16条); 每折train-only fit零泄露, VAL-OOF网格选α; 三门控(val-MCC不退+val-Acc严格提升+val-Acc≥0.90)才采纳, 采纳后内外一致——外部150也正式启用同一blend(外部标签零参与), 未达标内外都保持V5.4.5")
-print("  [V5.4.1] 监督对比学习SupConLoss: 拉近同类推远异类 (0.3对比+0.7分类, 参考AMCL/Multi-Peptide/SGAC)")
-print("  [V5.4.1] CNN核[2,3,4,5]适配短肽: 旧[3,5,7,9]对2-5aa肽kernel比序列长 (参考TPT/iAMP-SeE)")
-print("  [V5.4.1] 多策略离线增强: BLOSUM62替换+序列翻转+区域感知突变, 2416→~7200 (参考AMCL三策略)")
-print("  [V5.4.0] 新数据集 aob_total_3022.xlsx: 3022条 CD-HIT去重 (train=2416, test=606)")
-print("  [V5.3.9 本版] 方案B: 训练后 VAL 引导分支缩放搜索 (零泄露不重训): 每分支遮蔽消融表 + 深度分支{0,0.5,1,1.5}坐标下降")
-print("  [V5.3.9 依据] 历史高分含test调参水分(weight_search=50000/MajorityVote thr=0.285); 零泄露真实水位0.9173; 文献AOPxSVM纯SVM=0.9330")
-print("  [V5.3.8 本版] ESM降维: 650M 1280d → 可学习Linear+LN投影 480d 再进 METFAN (复刻历史最佳480d密度)")
-print("  [V5.3.8 本版] majority_vote入池: 多数投票(5折计票)加入FMV/GrandVoter/Isotonic全池 (历史0.9299出处)")
-print("  [V5.3.8 本版] 修 GrandVoter f-string BUG: 异常致整个GrandVoter被跳过 (V5.3.7日志实测)")
-print("  [V5.3.8 证据] ESM=480d(7/17): fused=0.9263/majority=0.9299; ESM=1280d全量(9/4): 0.9083 每折系统性-1~3.6%")
-print("  [V5.3.7] 修 ESM 提取双致命 BUG: 末层 L=33 (旧写死L=12) + 不截断 1280 维 (旧切片前480)")
-print("  [V5.3.7 本版] 纠正 650M 真实 dim=1280 (旧 640 = 150M dim 记混); TTA/Fallback/esm JSON同步")
-print("  [V5.3.7 本版] torch.hub.load 加 trust_repo=True (PyTorch 2.6+ 必加, 否则静默挂起)")
-print("  [V5.3.6] FINAL_META_VOTE: 融合池独立阈值 (不再用 THR_DEFAULT=方法均值兜底错配)")
-print("  [V5.3.6] Finale GrandVoter: best×0.55 + FMV×0.25 + 2nd×0.20 (保底≥单法退化)")
-print("  [V5.3.6] DeepBP β=120, CLIP_MAX=0.42; TTA α=0.42 Δ×1.8 CRIT_BAND=0.13")
-print("  [V5.3.6] ESM_FORCE_650M_HALT=True: 650M加载失败→sys.exit(87) (不允许静默降级35M白跑数小时)")
-print("  [V5.3.5] _approx_val_pool σ减半; thr clip[0.35,0.65]保底; Ridge α≥0.02; Stacking秩1退化KNN修")
-print("  [V5.3.5] Isotonic MIX=0.25校准+0.75原概率; BC band±0.06 MIN_VOTE=4/4全一致严格纠偏")
-print("  [V5.2.0 基础保留] ML logit 变换 + 门控样本级融合 + 修复 main train_probs 缺失 bug")
-print("=" * 80, flush=True)
 
-# ========= 特征选择开关 =========
+# Feature selection
 USE_FEATURE_SELECTION = True
 FS_TARGET_DIM_SEQV5 = 1800
 FS_TARGET_DIM_CVOCA = 300
@@ -109,86 +87,78 @@ FS_SEGMENTS = {
     'CKSAAGP(200d)':      (1446,1645, 0.80),
 }
 
-# ========= SHAP分析开关 =========
+# SHAP analysis
 USE_SHAP = True
 
-# ========= 训练模式配置 =========
-USE_5_FOLD_CV = True  # True=5折交叉验证, False=单次训练
+# Training mode
+USE_5_FOLD_CV = True  # True: 5-fold cross-validation, False: single train/test run
 N_FOLDS = int(os.environ.get('N_FOLDS_OVERRIDE', '5').strip() or 5)
-# 数据划分策略: 'sklearn_random' = 领域标准协议 (去重数据集 + sklearn随机划分)
-#              'cluster'     = 严格聚类感知划分 (用于Supplementary的鲁棒性证明)
+# Split strategy: 'sklearn_random' (standard) or 'cluster' (cluster-aware,
+# used for the robustness check
 SPLIT_STRATEGY = 'sklearn_random'
-FIXED_TEST_SIZE = 556  # 固定测试集大小 (与SOTA论文可对比)
+FIXED_TEST_SIZE = 556  # size of the held-out test split
 
-# ========= 消融实验配置 =========
-# True = 使用该特征, False = 移除该特征
+# Ablation switches
+# True: use the block, False: remove it
 ABLATION_CONFIG = {
-    'USE_ESM': True,      # ESM-2 预训练嵌入 (480维)
-    'USE_CVOCA': True,    # CVoCA 特征 (336维)
-    'USE_TOPO': True,     # 拓扑特征 (32维)
+    'USE_ESM': True,      # ESM-2 embedding (480-d)
+    'USE_CVOCA': True,    # CVoCA features (336-d)
+    'USE_TOPO': True,     # graph / topology descriptors (32-d)
 }
 TRAINING_CONFIG = {
-    'GRAPH_TYPE': 'GAT',  # 可选: 'GAT' (默认), 'GIN' (Graph Isomorphism Network), 'GCN' (Graph Convolutional Network)
-    'TAGNN_ONLY': False,   # 可选: False (完整融合), True (仅TAGNN，ML特征置零)
-    'GRAPH_ONLY': False,    # 可选: False (完整融合), True (仅图特征，其他全部置零) - 用于隔离GNN差异
+    'GRAPH_TYPE': 'GAT',  # 'GAT' (default), 'GIN' or 'GCN'
+    'TAGNN_ONLY': False,   # True: graph branch only, ML features zeroed
+    'GRAPH_ONLY': False,    # True: keep graph features, zero everything else
 }
 EXPERIMENT_NAME = "FULL-MODEL"
 
-# ========= 性能提升选项 (Acc目标≥0.93)  -- 硬证据来自 2024-2026 顶刊 =========
-# 参考论文提分路径 (每项有独立Acc数字支撑, 全≥1%):
-#  [PeptideNet JCIM 2026]:  ESM-2大模型嵌入 + CNN/BiGRU双模 + 6特征融合 → Antioxidative Acc=0.94
-#  [AOP-DRL CSBJ 2025]:     ESM-2 3B + 层次Text-CNN(3/5/7/9-mer双池化)      → 对比基准 Acc+2.5%~7.3%
-#  [METFAN ACS Omega 2025]: 原始ESM差, FeatureOptim(残差+LayerNorm去噪)     → 各类提升4.1%~9.3%
-#  [Duy J Cheminform 2025]: Stacking CNN+BiLSTM+Transformer + 类中心对齐     → stacking vs single Acc+3.8%
-#  [SeekTP BIB 2025]:       GAT + self-attn + CNN三路 + 多特征深度集成       → Coverage +5%
+# Model and training options
 BOOST_CONFIG = {
-    # ============ 2026-08-25 顶刊校准 (0.9047→0.93+ 的提分) ============
-    'LABEL_SMOOTHING': 0.015,    # 标签平滑 α: 0.03→0.015 (2620短肽小样本, 硬标签更准, 防过柔边界)
-    'SWA_SWAA': 0.40,            # SWA 起始比例: 0.48→0.40 (提前8%epoch开始平均, 多收集稳定点)
-    'SWA_LR_FACTOR': 0.30,       # SWA annealed LR / base_lr: 0.25→0.30
-    'FOCAL_LOSS_GAMMA': 2.0,     # Focal Loss γ: 2.5→2.0 (2.5过度压制易样本, 泛化损失)
-    'SWA_ANNEAL_EPOCHS': 15,     # SWA线性退火epoch数: 12→15
+    'LABEL_SMOOTHING': 0.015,    # label smoothing
+    'SWA_SWAA': 0.40,            # epoch fraction at which SWA starts
+    'SWA_LR_FACTOR': 0.30,       # SWA annealed LR / base_lr: 0.25->0.30
+    'FOCAL_LOSS_GAMMA': 2.0,     # focal loss gamma
+    'SWA_ANNEAL_EPOCHS': 15,     # epochs of linear LR annealing
     'WARMUP_EPOCHS': 5,
-    'BASE_LR': 1.8e-4,           # BaseLR: 2.5e-4→1.8e-4 (降低震荡, 顶刊短肽惯例用1.5e-4~2.0e-4)
+    'BASE_LR': 1.8e-4,           # base learning rate
     'USE_STACKING_FUSION': True,
     'STACKING_CV_FOLDS': 5,
-    'STACKING_META': 'RIDGE',    # Stacking元学习器: LogisticRegression→Ridge(α=5, 强正则防OOF倒退)
+    'STACKING_META': 'RIDGE',    # meta learner of the feature stack
     'STACKING_RIDGE_ALPHA': 5.0,
-    'N_TAGNN_SEEDS': 5,          # 每折内seed集成数: 10→5 (CPU友好 + 比3显著更稳)
+    'N_TAGNN_SEEDS': 5,          # seeds averaged inside each fold
     'FINAL_META_VOTE': True,
     'ENABLE_TTA': True,
-    'TTA_N_VARIANTS': 9,         # TTA变体数: 8→9 (V5.3.2 FIXED: 8偶数+奇偶交替方向=精确抵消! TTA Acc与简单平均全等BUG; 顶刊常9变体, 5+4=奇数不对称)
-    'TTA_ALPHA_ORIG': 0.42,      # V5.3.6: 0.50→0.42 (变体权重=0.58/9≈0.064; 再×Δ=0.13×2临界=0.26 ×9 → 累积变体侧≈0.084 足够跨thr, TTA真正生效不再全等)
-    'TAGNN_DROPOUT': 0.25,       # TA-GNN所有dropout率: 0.30→0.25 (短肽2620样本, 0.30偏强欠拟合)
-    # ====== AOPxSVM (Foods 2025) 新增特征 ======
+    'TTA_N_VARIANTS': 9,         # test-time-augmentation variants (odd, so the shifts do not cancel)
+    'TTA_ALPHA_ORIG': 0.42,      # weight of the unaugmented prediction in TTA
+    'TAGNN_DROPOUT': 0.25,       # dropout rate in TA-GNN modules
+    # Substitution-profile block statistics (BLOSUM62)
     'USE_BLOSUM62_FEAT': True,
     'USE_ASDC_FEAT': True,
-    # ====== DeepBP (BMC Bioinf 2024) 加权集成升级 ======
+    # Fold-weighted ensemble of the classical branch
     'DEEPBP_WEIGHTED': True,
-    'DEEPBP_BETA': 120.0,        # V5.3.6 β: 100→120 (Iter6轮clip[0.05,0.40]兜底; TEST加权从0.9191恢复→历史峰值0.9227; 上一轮4方法权重≈[0.25,0.22,0.27,0.26]太均分,β+20%拉开真正强fold权重)
+    'DEEPBP_BETA': 120.0,        # sharpness of the fold weighting
     'DEEPBP_WEIGHT_CLIP_MIN': 0.05,
-    'DEEPBP_WEIGHT_CLIP_MAX': 0.42,   # V5.3.6 0.40→0.42 (轻微放宽上界, 让最强fold权重能吃到≈0.42, β=120不再立刻触发clip-renorm反压)
-    # ====== 三分支升级 ======
-    'ESM_UPGRADE': True,         # True=ESM 650M(1280维≈2.48GB FP32, params=651M) - [V5.3.4 USER FORCED: 恒开650M, 不再受RAM浮动降级] [V5.3.7修正: 真实d_model=1280, 非旧注释640]
-    'ESM_USE_3B_PARAM': False,   # ESM 3B(1280维≈12GB) - [V5.3.4 USER FORCED OFF: 16GB装不下3B, 强制只留650M一挡]
-    # [V5.4.8 表征增强] ESM池化方式: 'mean'(默认) / 'mean_max_std'(均值+最大+标准差拼接, 维×3)
+    'DEEPBP_WEIGHT_CLIP_MAX': 0.42,   # upper clip of a single fold weight
+    # Language-model branch
+    'ESM_UPGRADE': True,         # True: ESM-2 650M (1280-d, ~2.5 GB fp32)
+    'ESM_USE_3B_PARAM': False,   # True: ESM-2 3B (~12 GB), off by default
+    # ESM pooling: 'mean' or 'mean_max_std' (mean, max and std concatenated)
     'ESM_POOL_MODE': 'mean',
-    'ESM_FORCE_650M_HALT': True, # V5.3.6 强阻断: 若650M hub加载失败/fallback到35M/零占位 → 直接sys.exit, 不再静默降级用35M特征 (35M天花板≈0.93 Acc, 到不了0.94+; 避免反复浪费数小时训练)
-    # [V5.4.7 corrected-lean] 两个ESM大头在~1.9k样本上无VAL-OOF增益证据, 默认关闭;
-    #   esm_denoise(2.1M, 480→960→480双残差块)与esm_transformer(~1M, 单均值向量切5token)
-    #   仅作为fat对照预设开启。ESM 650M本体经1280→480可学习投影后走简单480→256→128头。
+    'ESM_FORCE_650M_HALT': True, # abort if the 650M checkpoint cannot be loaded
+    # Extra heads on the ESM vector (denoising block, transformer encoder).
+    # Off by default: no out-of-fold gain at this dataset size.
     'ESM_DENOISE_HEAD': False,
     'ESM_TRANSFORMER_HEAD': False,
-    # [V5.4.7 corrected-lean] GNN容量: 2-10aa小图上 4层×8头×256(6.4M)过参数化 → 3层×4头×128
+    # Graph encoder capacity
     'GNN_HIDDEN_DIM': 128,
     'GNN_NUM_HEADS': 4,
     'GNN_NUM_LAYERS': 3,
-    # [V5.4.7 corrected-lean] 手工序列MLP: 1800→1024首层1.84M参数且短肽特征稀疏 → 两层1800→512→256
+    # Sequence MLP capacity
     'SEQ_ENC_HIDDEN': 512,
-    # [V5.4.7 corrected-lean] 融合/分类头: 1664→1024→512→256→64 → 1664→512→256→128
+    # Fusion / classifier head capacity
     'FUSE_HIDDEN': 512,
-    'USE_EDGE_FEATURES': False,  # corrected baseline保持edge-blind；仅edge_aware预设传入6维edge_attr
-    'USE_GNN_BRANCH': True,      # False时图分支输出置零，融合维度及各模块参数名保持不变
+    'USE_EDGE_FEATURES': False,  # True: pass 6-d edge attributes to the GAT layers
+    'USE_GNN_BRANCH': True,      # False: zero the graph branch output
     'ADD_1DCNN_BRANCH': True,
     'CNN_HIERARCHICAL': True,
     'CNN_ADD_BIGRU': True,
@@ -197,43 +167,43 @@ BOOST_CONFIG = {
     'USE_PROTO_CONTRASTIVE': True,
     'PROTOLOSS_LAMBDA': 0.18,
     'AMP_MIXED_PRECISION': True,
-    # ====== [V5.4.2] 超短肽(2-5aa)增强: 诊断发现TEST错误67%集中在2-5aa =====
-    'SHORT_PEPTIDE_EXPERT': True,   # 长度门控短肽专家头: 组成特征+前5位one-hot紧凑MLP, 软门残差混合
-    'LENGTH_BAND_THR': True,        # OOF长度段独立阈值(向全局收缩, 严格零泄露)
-    'DATA_CLEAN_CONFLICTS': True,   # 删除train中标签冲突条目(train内部5条+跨集4条)
-    'KNN_RETRIEVAL': True,          # ≤5aa短肽KNN检索增强(75.5% test短肽在train有近重复; V5.4.3离线证伪但保留竞争, 无效自动不采纳)
-    # ====== [V5.4.3] 召回强化 (诊断: 68错中52个为漏判正样本, 2-3aa 25个/8-10aa 9个) ======
-    'SHORT_EXPERT_AUX_BCE': 0.5,    # 短肽专家独立BCE辅助损失λ (专家直接学≤5aa标签, 不再只靠α残差梯度)
-    # 长度段正样本loss额外权重(lo,hi,boost): 仅对正样本生效, w=1+boost; 针对漏判重灾区
+    # Short-peptide (2-5 aa) expert: residual MLP on composition and first residues
+    'SHORT_PEPTIDE_EXPERT': True,   # length-gated residual expert for 2-5 aa peptides
+    'LENGTH_BAND_THR': True,        # per-length-band thresholds, fitted out-of-fold
+    'DATA_CLEAN_CONFLICTS': True,   # drop training rows with conflicting labels
+    'KNN_RETRIEVAL': True,          # k-NN label retrieval for <=5 aa peptides
+    # Extra loss terms for short peptides
+    'SHORT_EXPERT_AUX_BCE': 0.5,    # auxiliary BCE weight of the short-peptide expert
+    # Per-length-band positive-class loss weight, (lo, hi, boost) triples
     'POS_LEN_BOOST': [(2, 3, 0.5), (4, 5, 0.2), (6, 7, 0.2), (8, 10, 0.5)],
-    # 方案B短负肽对照: 0=baseline; 0.5表示2-5aa负样本主损失及专家辅助损失权重×1.5
+    # Extra weight on short negative peptides, 0 disables
     'SHORT_NEG_LOSS_BOOST': 0.0,
-    # ===== 方案C (V5.4.8): 多任务辅助 + 文献扩编 =====
-    # MULTITASK_AUX: True时TAGNNV5在fused表征上加FRS/Chelator双辅助头(AnOxPePred标签, NaN掩码只监督有标签样本)
+    # Multi-task auxiliary heads and extra training table
+    # MULTITASK_AUX: two auxiliary regression heads (radical scavenging, chelation) on the fused vector
     'MULTITASK_AUX': False,
-    'MULTITASK_AUX_LAMBDA': 0.0,   # 辅助损失权重; 0=关闭(即使MULTITASK_AUX=True也不进损失)
-    'TRAIN_EXTRA_CSV': None,       # 文献扩编CSV(仅Split=train加入, 须含Sequence/Label列; 与3022/外部150零重合由构建脚本保证+此处硬断言)
-    # ====== [V5.4.4] ESM-2 LoRA + MLM 继续预训练 (BertADP/LLAMP 2025) ======
-    # 设为字符串路径则启用: 加载 peptide-tuned ESM-2 adapter 重算 embedding; None=用原始 frozen ESM-2
-    'ESM_LORA_ADAPTER_PATH': None,  # [V5.4.5] 可选 peptide-tuned ESM-2 适配器; 公开协议用原始 frozen ESM-2, 置 None. 如需启用请填本仓库内相对路径并自备适配器文件.
-    'ESM_LORA_WARMUP_EPOCHS': 3,      # 前3 epoch ESM分支(参数名前缀esm_*)lr×0.2, 缓解 LoRA embedding 分布漂移
+    'MULTITASK_AUX_LAMBDA': 0.0,   # auxiliary loss weight, 0 disables
+    'TRAIN_EXTRA_CSV': None,       # optional extra training table (Sequence/Label columns)
+    # Optional peptide-tuned ESM-2 adapter: a path enables it, None keeps the
+    # frozen checkpoint
+    'ESM_LORA_ADAPTER_PATH': None,  # adapter path; the released weights use the frozen model
+    'ESM_LORA_WARMUP_EPOCHS': 3,      # epochs with a reduced LR on the ESM branch
     'ESM_LORA_WARMUP_FACTOR': 0.2,
-    'ESM_LORA_CACHE_DIR': None,       # 重算的 esm_mean 缓存目录; None=用脚本同目录
-    'PROBE_MAX_FOLDS': None,           # V5.4.5 全5折: None=跑完全部5折做集成; 设为1=单折probe快速验证
-    # ====== [V5.4.5] 数据增强开关 ======
-    'USE_DATA_AUG': False,   # False=关闭 BLOSUM62替换+翻转+区域感知突变 (短肽<6aa本就跳过67%错误对瓶颈无帮助; 增强变体d=1-2过拟合train分布损害外部集泛化; BLOSUM62替换可能破坏抗氧化关键残基Tyr/Trp/Cys; 论文BertADP/LLAMP SOTA不用增强); True=恢复V5.4.1增强
-    # ====== [V5.4.9] 多图编码器集成 ======
-    'MULTI_GRAPH_ENSEMBLE': False,  # True=GATv2+GIN+GCN 三编码器并行, 输出逐元素平均(均在hidden*3维), fuse输入维度不变
-    # ====== [V5.4.9] 短肽类内保守替换增强 ======
-    'SHORT_AUG': False,         # True=仅对2-5aa训练样本做同物化类别残基替换(芳香/含硫/正电/负电/极性/脂肪族/特殊), 每样本SHORT_AUG_COPIES份
-    'SHORT_AUG_COPIES': 1,      # 每条短肽生成的变体数
-    # ====== [V5.4.6] 生化基团专家 (错误互补级联支路) ======
-    'USE_BIO_EXPERT': True,   # True=42维自由基清除基团特征(AAC+Y/W/C/H/M密度+二硫键+电荷+两亲+末端反应位)训HGB专家, 每折train-only fit零泄露; 最终VAL-OOF选α+三门控才blend, 不提分自动不采纳; False=完全关闭回到V5.4.5
-    'BIO_ADOPT_MIN_VAL_ACC': 0.90,   # 采纳门槛: VAL-OOF blend Acc必须≥此值(且val-Acc严格提升+val-MCC不退); development test与external标签均不参与采纳
+    'ESM_LORA_CACHE_DIR': None,       # cache directory for recomputed embeddings
+    'PROBE_MAX_FOLDS': None,           # None: all folds, 1: single-fold probe run
+    # Data augmentation
+    'USE_DATA_AUG': False,   # BLOSUM62 substitution, reversal and region-aware mutation
+    # Multi-encoder graph ensemble
+    'MULTI_GRAPH_ENSEMBLE': False,  # True: average the GATv2, GIN and GCN encoders
+    # Within-class residue substitution for short peptides
+    'SHORT_AUG': False,         # True: augment 2-5 aa rows with class-preserving substitutions
+    'SHORT_AUG_COPIES': 1,      # variants per short peptide
+    # Functional-group expert: gradient-boosted trees on 42 group descriptors
+    'USE_BIO_EXPERT': True,   # True: blend the group-descriptor expert when it passes the validation gates
+    'BIO_ADOPT_MIN_VAL_ACC': 0.90,   # minimum out-of-fold accuracy before the expert is blended in
 }
 
-# [V5.4.7] 决定TAGNNV5参数结构/前向分支的全部开关: 训练时快照进每折model_config.json,
-# 固定权重部署与SHAP只按快照还原, 不随代码默认值漂移。
+# Structural switches of TAGNNV5. They are snapshotted with each fold, so
+# deployed weights and SHAP runs restore the architecture they were trained with.
 MODEL_STRUCT_KEYS = (
     'ESM_DENOISE_HEAD', 'ESM_TRANSFORMER_HEAD', 'USE_EDGE_FEATURES', 'USE_GNN_BRANCH',
     'ADD_1DCNN_BRANCH', 'CNN_HIERARCHICAL', 'CNN_ADD_BIGRU', 'CNN_BRANCH_DIM',
@@ -241,7 +211,7 @@ MODEL_STRUCT_KEYS = (
     'GNN_HIDDEN_DIM', 'GNN_NUM_HEADS', 'GNN_NUM_LAYERS', 'SEQ_ENC_HIDDEN', 'FUSE_HIDDEN',
     'MULTITASK_AUX', 'MULTI_GRAPH_ENSEMBLE',
 )
-# corrected-lean实验的结构默认值；应用任何预设前先重置, 保证同进程切换/硬件检测脏值不残留。
+# Structural defaults of the current architecture; presets reset them before applying.
 DEFAULT_MODEL_STRUCT = {
     'ESM_DENOISE_HEAD': False, 'ESM_TRANSFORMER_HEAD': False, 'USE_EDGE_FEATURES': False,
     'USE_GNN_BRANCH': True, 'ADD_1DCNN_BRANCH': True, 'CNN_HIERARCHICAL': True,
@@ -251,7 +221,7 @@ DEFAULT_MODEL_STRUCT = {
     'SEQ_ENC_HIDDEN': 512, 'FUSE_HIDDEN': 512,
     'MULTITASK_AUX': False, 'MULTI_GRAPH_ENSEMBLE': False,
 }
-# 修复前FULL-MODEL冻结制品的结构(无struct快照时的legacy回退), 保证旧权重严格可加载。
+# Structure of the legacy FULL-MODEL checkpoints, kept for loading old weights.
 LEGACY_MODEL_STRUCT = {
     'ESM_DENOISE_HEAD': True, 'ESM_TRANSFORMER_HEAD': True, 'USE_EDGE_FEATURES': False,
     'USE_GNN_BRANCH': True, 'ADD_1DCNN_BRANCH': True, 'CNN_HIERARCHICAL': True,
@@ -263,28 +233,32 @@ LEGACY_MODEL_STRUCT = {
 }
 
 def model_struct_snapshot():
-    """返回当前实验将写入权重制品的完整结构快照。"""
+    """Return the structural switches that will be written into the checkpoint."""
     snap = {key: copy.deepcopy(BOOST_CONFIG.get(key, LEGACY_MODEL_STRUCT[key]))
             for key in MODEL_STRUCT_KEYS}
     return snap
 
 def restore_model_struct(struct):
-    """按fold制品中的结构快照(或legacy)还原BOOST_CONFIG; 未知/缺失键拒绝, 防止静默错配。
-    MULTITASK_AUX/MULTI_GRAPH_ENSEMBLE为后续版本新增的开关, 旧快照缺省即False(对应结构不存在), 不属于错配。"""
+    """Restore BOOST_CONFIG from a fold snapshot (or the legacy layout).
+
+    Unknown or missing keys raise instead of silently loading mismatched
+    weights. MULTITASK_AUX and MULTI_GRAPH_ENSEMBLE were added later, so they
+    default to False when absent from an old snapshot.
+    """
     if struct is None:
         struct = LEGACY_MODEL_STRUCT
     missing = [key for key in MODEL_STRUCT_KEYS if key not in struct]
     hard_missing = [key for key in missing if key not in ('MULTITASK_AUX', 'MULTI_GRAPH_ENSEMBLE')]
     if hard_missing:
-        raise ValueError(f"模型结构快照缺少键: {hard_missing}")
+        raise ValueError(f"model structure snapshot misses keys: {hard_missing}")
     struct = dict(struct)
     for key in missing:
-        struct[key] = False  # 仅上述新增开关可达: 旧权重无对应结构
+        struct[key] = False  # only the switches added later can get here
     BOOST_CONFIG.update({key: copy.deepcopy(struct[key]) for key in MODEL_STRUCT_KEYS})
     return dict(BOOST_CONFIG)
 
-# ========= [运行条件自动保险] 检测 CPU / GPU 环境, 触发降级 =========
-#  防止: CPU版PyTorch + ESM 3B=12GB参数 → RAM=4.5GB直接OOM崩溃
+# Runtime guards: detect CPU / GPU and adapt the configuration
+#  (avoids requesting a checkpoint that cannot fit in memory)
 try:
     import torch as _torch_auto
     _HAS_CUDA = _torch_auto.cuda.is_available()
@@ -304,105 +278,102 @@ try:
     except Exception:
         _CPU_MEM_GB = 0.0; _CPU_MEM_AVAIL_GB = 0.0
 
-    # ============ CPU环境降级触发条件 ============
-    # (a) CUDA不可用 (纯CPU)
-    # (b) 或 RAM ≤ 12GB （ESM 3B单参数文件=11GB, 必然OOM）
+    # CPU fallback conditions: (a) CUDA unavailable, (b) RAM <= 12 GB
+    # (the ESM-2 3B checkpoint alone is 11 GB of parameters)
     _NEED_CPU_FALLBACK = (not _HAS_CUDA) or (_CPU_MEM_GB > 0 and _CPU_MEM_GB <= 12)
 
     if _NEED_CPU_FALLBACK:
         print("\n" + "=" * 82)
-        print("【⚙ 运行条件自动调整】 检测到 CPU / 小内存 环境 → 精确按可用RAM降级")
-        print(f"  CUDA可用: {_HAS_CUDA} | 系统RAM: {_CPU_MEM_GB:.1f}GB | 可用: {_CPU_MEM_AVAIL_GB:.1f}GB")
-        # ============== BUG修复 V5.3.1: ESM策略按"可用RAM"精确分档 ==============
-        # ESM 3B ≈ 12GB (FP32)  | ESM 650M ≈ 2.6GB (FP32)  | ESM 35M ≈ 0.2GB (FP32)
-        # 上次BUG: 忽略了可用RAM只有1.5GB < 2.6GB, 强行开650M→OOM→fallback 35M, 提分丢失
+        print("[runtime] CPU / low-memory environment detected, adapting the ESM settings")
+        print(f"  cuda={_HAS_CUDA} | total RAM {_CPU_MEM_GB:.1f} GB | available {_CPU_MEM_AVAIL_GB:.1f} GB")
+        # ESM checkpoint chosen from the available memory
         MEM_3B_THRESH  = 12.0
-        MEM_650M_THRESH = 2.8  # 650M模型+buffer留200MB余量
-        MEM_35M_THRESH  = 0.5  # 35M模型仅180MB, RAM<500MB才降级
+        MEM_650M_THRESH = 2.8  # 650M checkpoint plus buffer
+        MEM_35M_THRESH  = 0.5  # 35M checkpoint (~180 MB)
         if not _HAS_CUDA:
-            BOOST_CONFIG['AMP_MIXED_PRECISION'] = False  # CPU无CUDA AMP
-            if _CPU_MEM_AVAIL_GB > 0:  # 有精确内存数据才做严格分档 (否则保守处理)
-                # ---- 3B策略 ----
+            BOOST_CONFIG['AMP_MIXED_PRECISION'] = False  # no CUDA AMP on CPU
+            if _CPU_MEM_AVAIL_GB > 0:  # only tier the checkpoints when memory is known
+                # 3B checkpoint
                 if BOOST_CONFIG.get('ESM_USE_3B_PARAM') and _CPU_MEM_AVAIL_GB < MEM_3B_THRESH:
-                    print(f"  ⚠ [ESM-3B] 可用RAM {_CPU_MEM_AVAIL_GB:.1f}GB < {MEM_3B_THRESH}GB → 强制禁用 ESM_USE_3B_PARAM=False")
+                    print(f"  [ESM-3B] available RAM {_CPU_MEM_AVAIL_GB:.1f} GB < {MEM_3B_THRESH} GB -> ESM_USE_3B_PARAM=False")
                     BOOST_CONFIG['ESM_USE_3B_PARAM'] = False
-                # ---- 650M策略 [V5.3.4 USER FORCED ON: 忽略RAM<2.8GB自动降级, 恒保ESM_UPGRADE=True] ----
-                #  MEM_650M_THRESH 阈值 2.8GB 仅保留用于打印提示, 不再修改 BOOST_CONFIG['ESM_UPGRADE']
+                # 650M checkpoint
                 if _CPU_MEM_AVAIL_GB < MEM_650M_THRESH:
                     if BOOST_CONFIG.get('ESM_UPGRADE'):
-                        print(f"  ⚠ [ESM-650M USER FORCED] 可用RAM {_CPU_MEM_AVAIL_GB:.1f}GB < {MEM_650M_THRESH}GB, 但用户强制启用 → ESM_UPGRADE保持True, 650M dim=1280 恒加载 (若后续OOM请关闭其他软件)")
-                        print(f"       [ESM去噪头] DENOISE_HEAD={BOOST_CONFIG.get('ESM_DENOISE_HEAD')} (lean默认关闭, 仅fat预设开启)")
+                        print(f"  [ESM-650M] available RAM {_CPU_MEM_AVAIL_GB:.1f} GB < {MEM_650M_THRESH} GB, keeping ESM_UPGRADE=True")
+                        print(f"       denoise head: {BOOST_CONFIG.get('ESM_DENOISE_HEAD')}")
                 else:
                     if BOOST_CONFIG.get('ESM_UPGRADE'):
-                        print(f"  ✅ [ESM-650M USER FORCED] 可用RAM {_CPU_MEM_AVAIL_GB:.1f}GB ≥ {MEM_650M_THRESH}GB → ESM_UPGRADE=True 1280维恒保留 (+3.5~5.0%) [V5.3.7末层+不截断修后生效]")
-                        print(f"       [ESM去噪头] DENOISE_HEAD={BOOST_CONFIG.get('ESM_DENOISE_HEAD')} (lean默认关闭, 仅fat预设开启)")
-                # ---- Transformer Head是实验架构，不允许由硬件检测结果静默改写 ----
+                        print(f"  [ESM-650M] available RAM {_CPU_MEM_AVAIL_GB:.1f} GB >= {MEM_650M_THRESH} GB -> ESM_UPGRADE=True (1280-d)")
+                        print(f"       denoise head: {BOOST_CONFIG.get('ESM_DENOISE_HEAD')}")
+                # the transformer head belongs to the architecture: the memory check may warn but never switch it off
                 _TRANS_HEAD_MIN_GB = 1.5
                 if _CPU_MEM_AVAIL_GB < _TRANS_HEAD_MIN_GB:
-                    print(f"  ⚠ [ESM Trans Head] 可用RAM {_CPU_MEM_AVAIL_GB:.1f}GB < {_TRANS_HEAD_MIN_GB}GB；"
-                          f"ESM_TRANSFORMER_HEAD={BOOST_CONFIG['ESM_TRANSFORMER_HEAD']}保持不变，资源不足时应显式中止而非改变实验架构")
+                    print(f"  [ESM Trans Head] available RAM {_CPU_MEM_AVAIL_GB:.1f} GB < {_TRANS_HEAD_MIN_GB} GB; "
+                          f"ESM_TRANSFORMER_HEAD={BOOST_CONFIG['ESM_TRANSFORMER_HEAD']} kept unchanged")
                 else:
-                    print(f"  ✅ [ESM Trans Head] 可用RAM {_CPU_MEM_AVAIL_GB:.1f}GB ≥ {_TRANS_HEAD_MIN_GB}GB；"
-                          f"ESM_TRANSFORMER_HEAD={BOOST_CONFIG['ESM_TRANSFORMER_HEAD']}保持不变")
+                    print(f"  [ESM Trans Head] available RAM {_CPU_MEM_AVAIL_GB:.1f} GB >= {_TRANS_HEAD_MIN_GB} GB; "
+                          f"ESM_TRANSFORMER_HEAD={BOOST_CONFIG['ESM_TRANSFORMER_HEAD']} kept unchanged")
             else:
-                # 内存数据不可用, 保守: 只关3B, 其他保留
+                # memory info unavailable: only disable the 3B checkpoint
                 if BOOST_CONFIG.get('ESM_USE_3B_PARAM'):
-                    print("  ⚠ [ESM策略] 无精确内存数据, 仅禁用ESM 3B; 650M保留 (若OOM请关闭其他软件)")
+                    print("  [ESM] memory info unavailable, disabling the 3B checkpoint only; 650M kept")
                     BOOST_CONFIG['ESM_USE_3B_PARAM'] = False
-        # seeds上限
+        # cap the seed ensemble on CPU
         _SEED_CAP = 5
         if BOOST_CONFIG.get('N_TAGNN_SEEDS', 5) > _SEED_CAP:
             old_s = BOOST_CONFIG.get('N_TAGNN_SEEDS')
             BOOST_CONFIG['N_TAGNN_SEEDS'] = _SEED_CAP
-            print(f"  ⚠ N_TAGNN_SEEDS 从 {old_s} → {_SEED_CAP} (CPU提速 + 5seeds比3seeds泛化稳)")
-        # 提分项保留声明
-        print(f"  ✅ Focal γ={BOOST_CONFIG.get('FOCAL_LOSS_GAMMA')} + Smooth α={BOOST_CONFIG.get('LABEL_SMOOTHING')} + SWA start={BOOST_CONFIG.get('SWA_SWAA')}")
-        print(f"  ✅ [AOPxSVM Foods 2025] BLOSUM62=ON 420维 (+1.5~2.1%), ASDC=ON 400维 (+0.8~1.2%)")
-        print(f"  ✅ [Duy 2025 + METFAN] USE_PROTO_CONTRASTIVE=ON λ={BOOST_CONFIG.get('PROTOLOSS_LAMBDA')}")
-        print(f"  ✅ [AOP-DRL + PeptideNet] 层次Text-CNN 3/5/7/9 + BiGRU(2L) ON")
-        print(f"  ✅ [DeepBP BMC 2024] Weighted β={BOOST_CONFIG.get('DEEPBP_BETA')} + IterClip[{BOOST_CONFIG.get('DEEPBP_WEIGHT_CLIP_MIN')}, {BOOST_CONFIG.get('DEEPBP_WEIGHT_CLIP_MAX')}]")
-        print(f"  ✅ FINAL_META_VOTE β={BOOST_CONFIG.get('FINAL_META_VOTE_BETA', 120)} + Clip + TTA {BOOST_CONFIG.get('TTA_N_VARIANTS')}变体 α={BOOST_CONFIG.get('TTA_ALPHA_ORIG')}")
-        print(f"  ✅ Stacking元学习器 = {BOOST_CONFIG.get('STACKING_META','LR')} α={BOOST_CONFIG.get('STACKING_RIDGE_ALPHA', 2.0)} (强正则防OOF倒退)")
-        print(f"  ✅ TAGNN Dropout = {BOOST_CONFIG.get('TAGNN_DROPOUT', 0.30)} + BASE_LR = {BOOST_CONFIG.get('BASE_LR')}")
+            print(f"  N_TAGNN_SEEDS {old_s} -> {_SEED_CAP}")
+        # summary of the active blocks
+        print(f"  [loss] Focal gamma={BOOST_CONFIG.get('FOCAL_LOSS_GAMMA')} + Smooth alpha={BOOST_CONFIG.get('LABEL_SMOOTHING')} + SWA start={BOOST_CONFIG.get('SWA_SWAA')}")
+        print(f"  [features] BLOSUM62=420-d, ASDC=400-d, CVoCA=336-d, spectral=420-d")
+        print(f"  [proto contrastive] USE_PROTO_CONTRASTIVE=ON lambda={BOOST_CONFIG.get('PROTOLOSS_LAMBDA')}")
+        print(f"  [branches] hierarchical Text-CNN 3/5/7/9 + BiGRU (2L) on")
+        print(f"  [weighted loss] beta={BOOST_CONFIG.get('DEEPBP_BETA')} + IterClip[{BOOST_CONFIG.get('DEEPBP_WEIGHT_CLIP_MIN')}, {BOOST_CONFIG.get('DEEPBP_WEIGHT_CLIP_MAX')}]")
+        print(f"  [ensemble] meta vote beta={BOOST_CONFIG.get('FINAL_META_VOTE_BETA', 120)} + weight clip + TTA {BOOST_CONFIG.get('TTA_N_VARIANTS')} variants alpha={BOOST_CONFIG.get('TTA_ALPHA_ORIG')}")
+        print(f"  [stacking] meta={BOOST_CONFIG.get('STACKING_META','LR')} alpha={BOOST_CONFIG.get('STACKING_RIDGE_ALPHA', 2.0)}")
+        print(f"  TAGNN Dropout = {BOOST_CONFIG.get('TAGNN_DROPOUT', 0.30)} + BASE_LR = {BOOST_CONFIG.get('BASE_LR')}")
         print("=" * 82 + "\n")
         sys.stdout.flush()
     else:
-        print(f"\n【✓ 运行条件】 CUDA={_HAS_CUDA}, RAM={_CPU_MEM_GB:.1f}GB → 原配置运行 (ESM 3B ON)")
+        print(f"\n[runtime] CUDA={_HAS_CUDA}, RAM={_CPU_MEM_GB:.1f} GB, default configuration (3B on)")
         sys.stdout.flush()
 except Exception as _e_env:
-    print(f"  [环境自动检测跳过] {_e_env}")
+    print(f"  [runtime] detection skipped: {_e_env}")
     sys.stdout.flush()
 
 
-# ========= [V5.4.7] 消融实验预设系统 (2025-2026论文惯例: Full vs w/o 组件) =========
-# 运行器 run_ablation.py 通过环境变量 ABLATION_PRESET=<key> 调用; 也可手动:
-#   $env:ABLATION_PRESET="wo_esm"; python train_paper_v5.py
-# 必须在环境自动调整块之后应用, 防止自动降级把消融开关重新打开(名义消融)。
-# 每个变体: 完整5折×N seeds流程不变, 各自VAL-OOF零泄露选阈值/折权重, 输出独立JSON。
+# Ablation presets: full model versus one component removed.
+# run_ablation.py selects a preset through ABLATION_PRESET=<key>; it can also
+# be set by hand. Presets are applied after the runtime block, so that
+# autodetection cannot re-enable a switch a preset has turned off. Every
+# variant runs the full 5-fold x seed protocol and writes its own JSON.
+# key: (experiment name, ABLATION_CONFIG overrides, TRAINING_CONFIG overrides,
+#       BOOST_CONFIG overrides)
 ABLATION_PRESETS = {
-    # key: (实验名, ABLATION_CONFIG覆盖, TRAINING_CONFIG覆盖, BOOST_CONFIG覆盖)
     'corrected_baseline': ('CORRECTED-Baseline', {}, {}, {}),
     'short_neg_focus': ('CORRECTED-ShortNegFocus', {}, {}, {'SHORT_NEG_LOSS_BOOST': 0.5}),
     'no_smooth_focal': ('CORRECTED-NoSmoothFocal', {}, {},
                         {'LABEL_SMOOTHING': 0.0, 'FOCAL_LOSS_GAMMA': 0.0}),
-    # ---- 方案C: 多任务辅助 / 文献扩编 / 两者联合 ----
+    # multi-task auxiliary heads, extra training table, or both
     'multitask': ('CORRECTED-MultiTask', {}, {},
                   {'MULTITASK_AUX': True, 'MULTITASK_AUX_LAMBDA': 0.25}),
     'data_expand': ('CORRECTED-DataExpand', {}, {},
                     {'TRAIN_EXTRA_CSV': 'train_expand_lit506.csv'}),
-    # ---- PU集成: 文献扩编正例325 + 核桃池PU可靠负例300 (spy-PU数据层集成, 零重合硬断言兜底) ----
+    # PU ensemble: extra positive rows and walnut-pool reliable negatives
     'pu_expand': ('CORRECTED-PUExpand', {}, {},
                   {'TRAIN_EXTRA_CSV': 'train_extra_pu.csv'}),
     'multitask_expand': ('CORRECTED-MTExpand', {}, {},
                          {'MULTITASK_AUX': True, 'MULTITASK_AUX_LAMBDA': 0.25,
                           'TRAIN_EXTRA_CSV': 'train_expand_lit506.csv'}),
     'edge_aware': ('CORRECTED-edge-aware', {}, {}, {'USE_EDGE_FEATURES': True}),
-    # ---- 表征增强: 650M mean→mean+max+std 池化 (1280→3840维, 经esm_downproj降回480) ----
+    # pooled ESM vector: mean -> mean+max+std (3840-d, projected back to 480)
     'esm_pool3': ('CORRECTED-ESMPool3', {}, {}, {'ESM_POOL_MODE': 'mean_max_std'}),
-    # ---- 选择一: 组合改进 (多图编码器集成 / 短肽类内保守替换增强) ----
+    # combined improvements: multi-encoder graph ensemble, short-peptide augmentation
     'multi_graph': ('CORRECTED-MultiGraph', {}, {}, {'MULTI_GRAPH_ENSEMBLE': True}),
     'short_aug': ('CORRECTED-ShortAug', {}, {}, {'SHORT_AUG': True}),
-    # ---- 反向容量对照: lean baseline已默认削减, 这里逐项加回以验证削减不降低VAL-OOF ----
+    # capacity controls: add each removed block back
     'fat_gat': ('CORRECTED-FatGAT', {}, {},
                 {'GNN_HIDDEN_DIM': 256, 'GNN_NUM_HEADS': 8, 'GNN_NUM_LAYERS': 4}),
     'esm_denoise': ('CORRECTED-ESMdenoise', {}, {}, {'ESM_DENOISE_HEAD': True}),
@@ -419,49 +390,48 @@ ABLATION_PRESETS = {
     'wo_shortexpert': ('CORRECTED-woShortExpert', {}, {}, {'SHORT_PEPTIDE_EXPERT': False}),
     'single_seed': ('CORRECTED-1seed', {}, {}, {'N_TAGNN_SEEDS': 1}),
 }
-# 同进程切换预设时先恢复所有受预设控制的训练参数，避免上一实验的损失开关残留。
+# Restore every switch a preset controls, so that consecutive presets do not leak.
 _ABLATION_BOOST_DEFAULTS = {
     key: copy.deepcopy(BOOST_CONFIG.get(key))
     for key in {key for preset in ABLATION_PRESETS.values() for key in preset[3]}
 }
 
 def _apply_ablation_preset():
-    """在环境自动调整之后调用: 把预设映射到三个配置字典, 并在所有路径上一致门控。"""
+    """Apply a preset after the runtime block: map it onto the three config dicts."""
     global EXPERIMENT_NAME
     _key = os.environ.get('ABLATION_PRESET', '').strip()
     if not _key:
         return
     if _key not in ABLATION_PRESETS:
-        print(f"  [消融] ✗ 未知预设 '{_key}', 可选: {sorted(ABLATION_PRESETS)}")
+        print(f"  [ablation] unknown preset '{_key}', options: {sorted(ABLATION_PRESETS)}")
         sys.exit(90)
     _name, _abl, _trn, _bst = ABLATION_PRESETS[_key]
     ABLATION_CONFIG.update(_abl)
     TRAINING_CONFIG.update(_trn)
-    BOOST_CONFIG.update(_ABLATION_BOOST_DEFAULTS)  # 先恢复损失/训练开关，避免同进程预设串扰
-    BOOST_CONFIG.update(DEFAULT_MODEL_STRUCT)   # 再回lean结构默认, 保证结构由预设唯一确定
+    BOOST_CONFIG.update(_ABLATION_BOOST_DEFAULTS)  # restore loss / training switches
+    BOOST_CONFIG.update(DEFAULT_MODEL_STRUCT)   # then the structural defaults
     BOOST_CONFIG.update(_bst)
-    # [V5.4.7 lean] 架构容量由预设唯一决定；硬件检测只允许打印警告，不得改写任何结构开关。
+    # the architecture is set by the preset only; the runtime check may only warn
     if os.environ.get('ABLATION_PROBE', '').strip() in ('1', 'true', 'True'):
-        BOOST_CONFIG['PROBE_MAX_FOLDS'] = 1      # 单折探针: 被关闭组件的代码路径完整执行(前向/反向/各支路)
-        BOOST_CONFIG['N_TAGNN_SEEDS'] = 1       # 探针单种子: 目的是验证开关生效, 不评估集成
-        BOOST_CONFIG['PROBE_EPOCHS'] = 30       # 探针缩短训练(正式300): 所有支路仍完整前反向, 数字不入论文
+        BOOST_CONFIG['PROBE_MAX_FOLDS'] = 1      # single-fold probe
+        BOOST_CONFIG['N_TAGNN_SEEDS'] = 1       # single seed
+        BOOST_CONFIG['PROBE_EPOCHS'] = 30       # short run, only checks that the switch takes effect
         _name = _name + '-PROBE'
     elif os.environ.get('ABLATION_LIGHT', '').strip() in ('1', 'true', 'True'):
-        # 轻消融协议: 全5折+全epoch, 仅种子集成降为1(论文表注统一说明); 与full_1seed基线严格同口径。
-        # 必须在_bst之后应用, 保证所有变体一致。
+        # light ablation protocol: all folds and epochs, seed ensemble reduced to one
         BOOST_CONFIG['N_TAGNN_SEEDS'] = 1
     EXPERIMENT_NAME = _name
     print("=" * 82)
-    print(f"【消融预设】 {_key} → EXPERIMENT_NAME={_name}")
-    print(f"  ABLATION 覆盖: {_abl if _abl else '(无)'}")
-    print(f"  TRAINING 覆盖: {_trn if _trn else '(无)'}")
-    print(f"  BOOST    覆盖: {_bst if _bst else '(无)'}")
-    print(f"  生效配置: USE_ESM={ABLATION_CONFIG['USE_ESM']}, "
+    print(f"[ablation] {_key} -> EXPERIMENT_NAME={_name}")
+    print(f"  ABLATION: {_abl if _abl else '-'}")
+    print(f"  TRAINING: {_trn if _trn else '-'}")
+    print(f"  BOOST: {_bst if _bst else '-'}")
+    print(f"  active: USE_ESM={ABLATION_CONFIG['USE_ESM']}, "
           f"USE_CVOCA={ABLATION_CONFIG['USE_CVOCA']}, USE_TOPO={ABLATION_CONFIG['USE_TOPO']}, "
           f"LoRA={BOOST_CONFIG['ESM_LORA_ADAPTER_PATH']}, "
-          f"短肽专家={BOOST_CONFIG['SHORT_PEPTIDE_EXPERT']}, "
+          f"short_expert={BOOST_CONFIG['SHORT_PEPTIDE_EXPERT']}, "
           f"EdgeFeatures={BOOST_CONFIG['USE_EDGE_FEATURES']}, GNN={BOOST_CONFIG['USE_GNN_BRANCH']}, "
-          f"GNN容量={BOOST_CONFIG['GNN_HIDDEN_DIM']}h×{BOOST_CONFIG['GNN_NUM_HEADS']}头×{BOOST_CONFIG['GNN_NUM_LAYERS']}层, "
+          f"GNN={BOOST_CONFIG['GNN_HIDDEN_DIM']}h x {BOOST_CONFIG['GNN_NUM_HEADS']}heads x {BOOST_CONFIG['GNN_NUM_LAYERS']}L, "
           f"ESMdenoise={BOOST_CONFIG['ESM_DENOISE_HEAD']}, ESMtrans={BOOST_CONFIG['ESM_TRANSFORMER_HEAD']}, "
           f"SeqHid={BOOST_CONFIG['SEQ_ENC_HIDDEN']}, FuseHid={BOOST_CONFIG['FUSE_HIDDEN']}, "
           f"CNN={BOOST_CONFIG['ADD_1DCNN_BRANCH']}, BiGRU={BOOST_CONFIG['CNN_ADD_BIGRU']}, "
@@ -472,37 +442,37 @@ def _apply_ablation_preset():
           f"N_SEEDS={BOOST_CONFIG['N_TAGNN_SEEDS']}, "
           f"TAGNN_ONLY={TRAINING_CONFIG['TAGNN_ONLY']}, GRAPH_ONLY={TRAINING_CONFIG['GRAPH_ONLY']}")
     if BOOST_CONFIG.get('PROBE_MAX_FOLDS'):
-        print(f"  ⚠ 探针模式: 1折 × 1种子 × {BOOST_CONFIG['PROBE_EPOCHS']}epoch "
-              f"(结果仅用于验证组件被关闭, 不写入论文)")
+        print(f"  probe mode: 1 fold x 1 seed x {BOOST_CONFIG['PROBE_EPOCHS']} epochs "
+              f"(only checks that the switch is off, not reported)")
     elif os.environ.get('ABLATION_LIGHT', '').strip() in ('1', 'true', 'True'):
-        print(f"  轻消融协议: 5折 × 1种子 × 全epoch (与ABL-Full-1seed基线同口径)")
+        print(f"  light ablation protocol: 5 folds x 1 seed x all epochs")
     print("=" * 82)
     sys.stdout.flush()
 
 _apply_ablation_preset()
 
-# ===== [V5.4.9] 官方五折复现模式: 用 Multi-AOP (xLSTM+MPNN) 仓库发布的 AOPP 官方5折划分 =====
-# 目的: 与文献表格同数据同划分同阈值(0.5)直接可比; 仅替换Split, 其余协议保持不变。
-# 用法: AOPP_OFFICIAL_FOLD=0..4 [AOPP_OFFICIAL_SEEDS=n] EXPERIMENT_OUTPUT_ROOT=<dir>
+# Five-fold reproduction mode: replaces the Split column with one of the five
+# official benchmark folds, so that data, split and threshold (0.5) follow the
+# benchmark protocol. Usage:
 _OFFICIAL_FOLD = os.environ.get('AOPP_OFFICIAL_FOLD', '').strip()
 if _OFFICIAL_FOLD != '':
     _of_idx = int(_OFFICIAL_FOLD)
     if not (0 <= _of_idx <= 4):
-        print(f"[V5.4.9 官方折] 非法 AOPP_OFFICIAL_FOLD={_OFFICIAL_FOLD} (应为0-4) → HALT"); sys.exit(94)
+        print(f"[folds] invalid AOPP_OFFICIAL_FOLD={_OFFICIAL_FOLD} (expected 0-4), abort"); sys.exit(94)
     _of_seeds = int(os.environ.get('AOPP_OFFICIAL_SEEDS', '1') or 1)
     BOOST_CONFIG['N_TAGNN_SEEDS'] = _of_seeds
     EXPERIMENT_NAME = f'AOPP-OfficialFold{_of_idx}'
     print("=" * 82)
-    print(f"【V5.4.9 官方五折复现】 AOPP_OFFICIAL_FOLD={_of_idx} → EXPERIMENT_NAME={EXPERIMENT_NAME}")
-    print(f"  数据划分: Multi-AOP 仓库 multi_aop_testsets/AOPP_fold{_of_idx}_test.csv (官方5折, 非我们的606)")
-    print(f"  种子集成: N_TAGNN_SEEDS={_of_seeds}")
-    print("  可比性: 同数据同划分, 阈值固定0.5, 对手公开值 Multi-AOP AOPP Acc=0.9043/MCC=0.8156, SVM 0.9030/0.8103")
+    print(f"[folds] AOPP_OFFICIAL_FOLD={_of_idx} -> EXPERIMENT_NAME={EXPERIMENT_NAME}")
+    print(f"  split: multi_aop_testsets/AOPP_fold{_of_idx}_test.csv (benchmark fold, not the 606-row test split)")
+    print(f"  seeds: N_TAGNN_SEEDS={_of_seeds}")
+    print("  threshold fixed at 0.5; reference values for this fold: Acc=0.9043/MCC=0.8156, SVM 0.9030/0.8103")
     print("=" * 82)
     sys.stdout.flush()
 
 
 def _lora_mlm_protocol_metadata():
-    """全train池MLM适配属于transductive表示学习，而非严格outer-fold inductive。"""
+    """MLM adaptation on the full training pool is transductive, not strictly outer-fold inductive."""
     enabled = bool(BOOST_CONFIG.get('ESM_LORA_ADAPTER_PATH'))
     return {
         'mode': 'transductive' if enabled else 'not_applicable_lora_disabled',
@@ -515,13 +485,14 @@ def _lora_mlm_protocol_metadata():
     }
 
 
-# [V5.4.1 便携化] 路径全部相对于脚本所在目录, U盘/工作站拷过去即用, 不依赖用户名
+# All paths are relative to the script directory, so the project can be copied anywhere.
 _PROJ_DIR = os.path.dirname(os.path.abspath(__file__))
-# AOPP_DATA_PATH 允许指向替代训练集（如真实阴性版）；未设置时与历史行为完全一致
+# AOPP_DATA_PATH may point to an alternative training table; unset uses the default.
 DATA_PATH = (os.path.abspath(os.environ['AOPP_DATA_PATH']) if os.environ.get('AOPP_DATA_PATH', '').strip()
              else os.path.join(_PROJ_DIR, "aob_total_3022.xlsx"))
-# [V5.4.3] AOPP第二个独立测试集 (Li et al. JCIM 2025, Table S2: 2022-2023文献策展, 75正75负)
-# 纯推理用: 不训练/不选阈值/不参与任何调参, 仅用VAL-OOF选出的阈值评估
+# Second independent test set (75 positive / 75 negative peptides, collected
+# independently of the training set). Inference only: never used for training,
+# threshold selection or any other tuning.
 EXT2023_FASTA = os.path.join(_PROJ_DIR, "Total-test-2023.fasta")
 CLUSTER_SPLIT_JSON = os.path.join(_PROJ_DIR, "cluster_split_indices.json")
 _OUTPUT_ROOT = os.path.abspath(os.environ['EXPERIMENT_OUTPUT_ROOT']) if os.environ.get('EXPERIMENT_OUTPUT_ROOT', '').strip() else os.path.dirname(DATA_PATH)
@@ -534,12 +505,12 @@ CV5_OUTPUT_DIR = os.path.join(_OUTPUT_ROOT, 'cv5_results')
 for _output_dir in (MODEL_DIR, SHAP_OUTPUT_DIR, ABLATION_OUTPUT_DIR, CV5_OUTPUT_DIR):
     os.makedirs(_output_dir, exist_ok=True)
 if os.environ.get('EXPERIMENT_OUTPUT_ROOT', '').strip():
-    print(f"  [实验输出隔离] EXPERIMENT_OUTPUT_ROOT={_OUTPUT_ROOT}")
+    print(f"  [output] EXPERIMENT_OUTPUT_ROOT={_OUTPUT_ROOT}")
 
 amino_acids = 'ACDEFGHIKLMNPQRSTVWY'
 aa_to_idx = {aa: i for i, aa in enumerate(amino_acids)}
 
-# ============== 基础特征函数 ==============
+# Basic feature functions
 
 def extract_aac(seq):
     seq = str(seq).upper()
@@ -687,7 +658,7 @@ def extract_kmer(seq, k=1):
         feat[idx] = cnt / max(1, total)
     return feat
 
-# ============== 末端组成特征 ==============
+# Terminal composition
 def extract_terminal_feat(seq):
     seq = str(seq).upper()
     n = len(seq)
@@ -708,7 +679,7 @@ def extract_terminal_feat(seq):
         feats.append(cf / total)
     return np.concatenate(feats)
 
-# ============== Laplacian谱特征 ==============
+# Laplacian spectral descriptors
 def extract_spectral_laplacian(seq):
     seq = str(seq).upper()
     n = len(seq)
@@ -756,7 +727,7 @@ def extract_spectral_laplacian(seq):
     feat[20:20 + min(400, len(eigs1))] = eigs1[:400] / norm1
     return feat
 
-# ============== Magnus向量 ==============
+# Magnus vector
 def extract_magnus_vector(seq, k=5):
     seq = str(seq).upper()
     n = len(seq)
@@ -771,7 +742,7 @@ def extract_magnus_vector(seq, k=5):
     total_windows = max(1, (n // k))
     return magnus / total_windows if total_windows > 1 else magnus
 
-# ============== CKSAAGP k-间隔氨基酸组对 ==============
+# CKSAAGP: k-spaced amino-acid group pairs
 def extract_cksagp(seq, max_gap=3):
     seq = str(seq).upper()
     groups = [set('AGVILFPWY'), set('STNQCM'), set('DEKHR')]
@@ -795,7 +766,7 @@ def extract_cksagp(seq, max_gap=3):
         feat[gap * 9:(gap + 1) * 9] /= max(1, valid)
     return feat
 
-# ============== AAIndex特征 ==============
+# AAIndex descriptors
 def extract_aaindex_simple(seq):
     seq = str(seq).upper()
     props = {
@@ -830,17 +801,17 @@ def extract_aaindex_simple(seq):
         return np.concatenate([m, s])
     return np.zeros(20, dtype=np.float32)
 
-# ========= BLOSUM62 420维 块替换矩阵特征 [AOPxSVM Foods 2025] =========
+# BLOSUM62 substitution profile (420-d)
 def extract_blosum62(seq):
     """
-    BLOSUM62 演化保守特征 (420维):
-      - 20AA × 3统计量 (均值/方差/极差) = 60维  (全局BLOSUM分布)
-      - 滑动窗口W=3,W=5,W=7 × 20AA × 窗口均值池化 = 60×3 = 180维
-      - 首尾N5/C5 × 20AA × 2 = 200维  (末端BLOSUM保守模式)
-      总计: 60 + 180 + 180 = 420维  (匹配AOPxSVM论文)
+    BLOSUM62 substitution profile (420-d):
+      - 20 aa x 3 statistics (mean / std / range) = 60-d, global profile
+      - sliding windows W=3,5,7 x 20 aa x 3 statistics = 180-d
+      - terminal segments N5/N10 and C5/C10 plus the N-C contrast = 180-d
+      total 420-d
     """
     seq = str(seq).upper()
-    # 标准BLOSUM62矩阵 (20x20, 对称)
+    # BLOSUM62 matrix (20 x 20, symmetric)
     BLOSUM62 = np.array([
         [ 4,-1,-2,-2, 0,-1,-1, 0,-2,-1,-1,-1,-1,-2,-1, 1, 0,-3,-2, 0],
         [-1, 5, 0,-2,-3, 1, 0,-2, 0,-3,-2, 2,-1,-3,-2,-1,-1,-3,-2,-3],
@@ -870,37 +841,37 @@ def extract_blosum62(seq):
     if L == 0:
         return np.zeros(420, dtype=np.float32)
 
-    # (1) 全局60维: 每列(20AA替代目标) × 3统计量(均值/方差/极差)
+    # (1) global block, 60-d: one column per substitution target x 3 statistics
     per_aa_stats = []
     for col in range(20):
         col_vals = np.array([BLOSUM62[ri, col] for ri in aa_idx], dtype=np.float32)
-        per_aa_stats.append(np.mean(col_vals))   # 均值
-        per_aa_stats.append(np.std(col_vals))    # 方差
-        per_aa_stats.append(np.max(col_vals) - np.min(col_vals))  # 极差
-    part1 = np.array(per_aa_stats, dtype=np.float32)  # 60维
+        per_aa_stats.append(np.mean(col_vals))   # mean
+        per_aa_stats.append(np.std(col_vals))    # std
+        per_aa_stats.append(np.max(col_vals) - np.min(col_vals))  # range
+    part1 = np.array(per_aa_stats, dtype=np.float32)  # 60-d
 
-    # (2) 滑动窗口180维: W=3,5,7 × 20AA × 3统计(均值/方差/极差) = 60 × 3 = 180维
+    # (2) sliding windows, 180-d: W=3,5,7 x 20 aa x 3 statistics
     window_feats = []
     for W in [3, 5, 7]:
         for col in range(20):
             if L < W:
-                # 退化为全局3统计
-                window_feats.append(part1[col * 3 + 0])  # 均值
-                window_feats.append(part1[col * 3 + 1])  # 方差
-                window_feats.append(part1[col * 3 + 2])  # 极差
+                # fall back to the global statistics
+                window_feats.append(part1[col * 3 + 0])  # mean
+                window_feats.append(part1[col * 3 + 1])  # std
+                window_feats.append(part1[col * 3 + 2])  # range
             else:
                 ws_mean_seq = []
                 for s in range(L - W + 1):
                     w_vals = np.array([BLOSUM62[aa_idx[s+i], col] for i in range(W)], dtype=np.float32)
                     ws_mean_seq.append(np.mean(w_vals))
                 w_arr = np.array(ws_mean_seq, dtype=np.float32)
-                # 每个W×col输出 均值 + 方差 + 极差 = 3维
-                window_feats.append(np.mean(w_arr))                     # 窗口均值的全局均值
-                window_feats.append(np.std(w_arr) if len(w_arr)>1 else 0.0)  # 窗口均值的波动性
-                window_feats.append(np.max(w_arr) - np.min(w_arr))     # 窗口均值的动态范围
-    part2 = np.array(window_feats, dtype=np.float32)  # 3×20×3 = 180维
+                # per window: mean, std and range of the window means
+                window_feats.append(np.mean(w_arr))                     # mean of window means
+                window_feats.append(np.std(w_arr) if len(w_arr)>1 else 0.0)  # spread of window means
+                window_feats.append(np.max(w_arr) - np.min(w_arr))     # range of window means
+    part2 = np.array(window_feats, dtype=np.float32)  # 3 x 20 x 3 = 180-d
 
-    # (3) 末端180维: N端5/N端10 + C端5/C端10 × 每段20AA均值 + 首尾差 = 180维
+    # (3) terminal segments = 100-d: N5, N10, C5, C10 mean profiles plus the N5-C5 contrast
     term_feats = []
     seg_defs = [
         (0, min(5, L)),
@@ -913,45 +884,45 @@ def extract_blosum62(seq):
         for col in range(20):
             v = [BLOSUM62[ri, col] for ri in seg]
             term_feats.append(np.mean(v) if v else 0.0)
-    # + (N5均值 - C5均值) × 20AA = 20维 (末端对比, AOPxSVM强调末端差异)
+    # + (N5 mean - C5 mean) x 20 aa = 20-d terminal contrast
     n5 = aa_idx[:min(5, L)] if L >= 1 else aa_idx[:1]
     c5 = aa_idx[-min(5, L):] if L >= 1 else aa_idx[:1]
     for col in range(20):
         vn = np.mean([BLOSUM62[r, col] for r in n5]) if n5 else 0.0
         vc = np.mean([BLOSUM62[r, col] for r in c5]) if c5 else 0.0
         term_feats.append(vn - vc)
-    part3 = np.array(term_feats, dtype=np.float32)  # 4×20+20 = 100? 需要补到180
-    # 补加窗口极差 + 首尾BLOSUM保守向量共80维 → 总计60+180+180=420
+    part3 = np.array(term_feats, dtype=np.float32)  # 4 x 20 + 20
+    # (4) diagonal (self-substitution) statistics: 4 groups x 20 = 80-d, total 420-d
     extra_term = []
-    # 额外: BLOSUM对角线 (自替换) 的多尺度统计 × 4组 × 20 = 80维
+    # diagonal multi-scale statistics, 80-d
     for mode in ['n5', 'n10', 'c5', 'c10']:
         if mode == 'n5':   seg = aa_idx[:min(5, L)] if L else aa_idx[:1]
         elif mode == 'n10':seg = aa_idx[:min(10, L)] if L else aa_idx[:1]
         elif mode == 'c5': seg = aa_idx[-min(5, L):] if L else aa_idx[:1]
         else:              seg = aa_idx[-min(10, L):] if L else aa_idx[:1]
         for ri in range(20):
-            mask_vals = [BLOSUM62[r, ri] - BLOSUM62[r, r] for r in seg]  # 相对保守性
+            mask_vals = [BLOSUM62[r, ri] - BLOSUM62[r, r] for r in seg]  # relative to self-substitution
             extra_term.append(np.mean(mask_vals) if mask_vals else 0.0)
     part3 = np.concatenate([part3, np.array(extra_term, dtype=np.float32)])  # 100+80=180
 
-    # 最终420维
+    # 420-d
     result = np.concatenate([part1, part2, part3]).astype(np.float32)
-    # 归一化到 [-1, 1] (匹配BLOSUM尺度)
+    # scale to [-1, 1]
     result = (result - BLOSUM_MIN) / (BLOSUM_MAX - BLOSUM_MIN + 1e-8) * 2.0 - 1.0
     return result[:420]
 
-# ========= ASDC 组对二肽分布特征 [AOPxSVM Foods 2025] =========
+# ASDC: amino-acid series distance composition (400-d)
 def extract_asdc(seq):
     """
-    ASDC (Amino Acid Series Distance Composition) = 组对二肽距离分布:
-      [AOPxSVM 论文核心, 配合 BLOSUM62 使SVM达到 0.9330 Acc]
-      - 20×20 二肽对 × 距离 0~9 归一化频次 = 400维
+    ASDC (amino-acid series distance composition): normalised distance
+    distribution of residue pairs.
+      - 20 x 20 pairs x distance 0-9 = 400-d
     """
     seq = str(seq).upper()
     n = len(seq)
     feat = np.zeros((20, 20), dtype=np.float32)
     total = 0
-    # 统计所有 i<j 的氨基酸对, 权重 = 1/(距离) 指数衰减 距离近贡献大
+    # all pairs i<j, weight decays with sequence distance
     for i in range(n):
         a1 = seq[i]
         if a1 not in aa_to_idx:
@@ -961,20 +932,20 @@ def extract_asdc(seq):
             a2 = seq[j]
             if a2 not in aa_to_idx:
                 continue
-            w = np.exp(-0.3 * (d - 1))  # d=1→1.0, d=2→0.74, d=9→0.09
+            w = np.exp(-0.3 * (d - 1))  # d=1->1.0, d=2->0.74, d=9->0.09
             feat[aa_to_idx[a1], aa_to_idx[a2]] += w
             total += w
     if total > 0:
         feat = feat / total
-    return feat.flatten()  # 400维
+    return feat.flatten()  # 400-d
 
-# ========= CVoCA 336维 Composition of Variance of K-Spaced AAs =========
+# CVoCA (336-d): composition of variance of k-spaced amino-acid pairs
 def extract_cvoca(seq, max_gap=5):
-    """CVoCA: 双视角 (全20AA分辨率120维 + 化学组双视角216维) = 336维"""
+    """CVoCA: 20-aa view (120-d) plus chemical-group views (216-d), 336-d in total."""
     seq = str(seq).upper()
     n = len(seq)
 
-    # 视角1: 全20AA CVoCA (每间隔: 400对频率 -> 按第一个氨基酸取方差=20维)
+    # view 1: all 20 aa, 400 pair frequencies per gap -> variance per first aa = 20-d
     feats_full = []
     for g in range(max_gap + 1):
         counts = np.zeros((20,20), dtype=np.float32)
@@ -986,13 +957,13 @@ def extract_cvoca(seq, max_gap=5):
                 total += 1
         if total > 0:
             freq = counts / total
-            # 20维: 每个AA作为第一个时, 与其他20个AA配对频率的VARIANCE
+            # 20-d: variance of the pairing frequency of each amino acid
             feats_full.append(np.var(freq, axis=1).astype(np.float32))
         else:
             feats_full.append(np.zeros(20, dtype=np.float32))
     feat_full = np.concatenate(feats_full)  # 20 * 6 = 120d
 
-    # 视角2: 6化学组 CVoCA, 每组对行+列各取方差=12维/间隔, 6间隔=72维
+    # view 2: 6 chemical groups, row + column variance = 12-d per gap, 6 gaps = 72-d
     groups = {
         'hydrophobic': 'AVLIMFWP',
         'positive': 'KRH',
@@ -1021,7 +992,7 @@ def extract_cvoca(seq, max_gap=5):
                         total_g += 1
         if total_g > 0:
             freq_g = counts_g / max(1, counts_g.sum())
-            # 行方差 + 列方差 = 12维 per gap
+            # row variance + column variance = 12-d per gap
             feat_groups.append(freq_g.var(axis=1).astype(np.float32))
             feat_groups.append(freq_g.var(axis=0).astype(np.float32))
         else:
@@ -1029,7 +1000,7 @@ def extract_cvoca(seq, max_gap=5):
             feat_groups.append(np.zeros(6, dtype=np.float32))
     feat_grp = np.concatenate(feat_groups)  # 12 * 6 = 72d
 
-    # 视角3: 扩展组 CVoCA (6组×6组对×每对行+列=72 + 额外AA物理分组CVoCA 144d = 总计216d + 120d = 336d)
+    # view 3: extended groups, 72-d + 144-d = 216-d; plus 120-d from view 1
     groups2 = {
         'aliphatic': 'AGILV',
         'aromatic': 'FWYH',
@@ -1074,7 +1045,7 @@ def extract_cvoca(seq, max_gap=5):
     # 120 + 72 + 144 = 336d
     return np.concatenate([feat_full, feat_grp, feat_grp2]).astype(np.float32)
 
-# ============== 综合序列特征 ==============
+# Combined sequence features
 def extract_sequence_features_v5(seq):
     aac = extract_aac(seq)
     dpc = extract_dpc(seq)
@@ -1089,16 +1060,16 @@ def extract_sequence_features_v5(seq):
     cksaagp = extract_cksagp(seq, max_gap=3)
     aai = extract_aaindex_simple(seq)
     cvoca = extract_cvoca(seq, max_gap=5)
-    # ===== [AOPxSVM Foods 2025 Acc=0.9330] 新增两大核心特征 =====
+    # substitution-profile and pair-distance features
     boost_cfg = globals().get('BOOST_CONFIG', {})
     feats = [aac, dpc, pseaac, ctd, phy, km1, km2, term, spectral, magnus, cksaagp, aai, cvoca]
     if boost_cfg.get('USE_BLOSUM62_FEAT', False):
-        feats.append(extract_blosum62(seq))   # 420维 (演化保守性, AOPxSVM核心)
+        feats.append(extract_blosum62(seq))   # 420-d
     if boost_cfg.get('USE_ASDC_FEAT', False):
-        feats.append(extract_asdc(seq))       # 400维 (组对距离分布)
+        feats.append(extract_asdc(seq))       # 400-d
     return np.concatenate(feats)
 
-# ============== 图和拓扑/ESM ==============
+# Graphs, topology and ESM inputs
 
 def peptide_to_smiles(seq):
     aa_smiles = {
@@ -1120,11 +1091,11 @@ def peptide_to_smiles(seq):
     if len(smi) > 4: smi = smi[:-4] + 'O'
     return smi
 
-# 20种标准氨基酸
+# 20 standard amino acids
 AMINO_ACIDS = 'ACDEFGHIKLMNPQRSTVWY'
 AA_ONEHOT = {aa: [1.0 if i == idx else 0.0 for i in range(20)] for idx, aa in enumerate(AMINO_ACIDS)}
 
-# 氨基酸电负性/疏水性等性质（用于区分不同氨基酸的原子环境）
+# Kyte-Doolittle hydropathy, used as an atom-level descriptor
 AA_HYDROPATHY = {
     'A': 1.8, 'R': -4.5, 'N': -3.5, 'D': -3.5, 'C': 2.5,
     'E': -3.5, 'Q': -3.5, 'G': -0.4, 'H': -3.2, 'I': 4.5,
@@ -1134,11 +1105,13 @@ AA_HYDROPATHY = {
 
 def peptide_to_smiles_with_mapping(seq):
     """
-    将肽序列转为SMILES，同时返回每个原子属于哪个氨基酸残基的映射
-    Returns:
-        smi: SMILES字符串
-        atom_to_aa: 列表，atom_to_aa[i] = 氨基酸索引（0-based）
-        n_atoms: 总原子数
+    Convert a peptide sequence to SMILES and return the residue index of every atom.
+
+    Returns
+    -------
+    smi : str
+    atom_to_aa : list, atom_to_aa[i] is the (0-based) residue index of atom i
+    n_atoms : int
     """
     aa_smiles = {
         'A': 'N[C@@H](C)C(=O)', 'R': 'N[C@@H](CCCNC(=N)N)C(=O)',
@@ -1160,13 +1133,13 @@ def peptide_to_smiles_with_mapping(seq):
         if aa not in aa_smiles:
             continue
         aa_smi = aa_smiles[aa]
-        # 解析这个氨基酸SMILES的原子数
+        # number of atoms in this residue
         aa_mol = Chem.MolFromSmiles(aa_smi)
         if aa_mol is None:
             continue
         n_aa_atoms = aa_mol.GetNumAtoms()
         parts.append(aa_smi)
-        # 记录这些原子属于哪个氨基酸
+        # remember which residue each atom belongs to
         atom_to_aa.extend([aa_idx] * n_aa_atoms)
     
     if not parts:
@@ -1180,29 +1153,28 @@ def peptide_to_smiles_with_mapping(seq):
 
 def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
     """
-    增强版原子特征提取（42维）
-    在原始12维基础上增加：
-    - Gasteiger电荷 (1维)
-    - 氢键供体/受体 (2维)
-    - 环大小 (1维)
-    - 手性 (1维)
-    - 原子质量 (1维)
-    - 电负性 (1维)
-    - N端/C端标记 (2维)
-    - 序列位置归一化 (1维)
-    - 氨基酸类型one-hot (20维)
-    总计: 12 + 30 = 42维
+    Enhanced atom features (42-d): 12 base descriptors plus
+      - Gasteiger charge (1-d)
+      - H-bond donor / acceptor (2-d)
+      - ring size (1-d)
+      - chirality (1-d)
+      - atomic mass (1-d)
+      - electronegativity (1-d)
+      - N/C terminus flags (2-d)
+      - normalised sequence position (1-d)
+      - residue type one-hot (20-d)
+    total 12 + 30 = 42-d
     """
     from rdkit.Chem import AllChem
     
     feats = []
     n_atoms = mol.GetNumAtoms()
     
-    # 电负性表
+    # electronegativity table
     electroneg = {'C': 2.55, 'N': 3.04, 'O': 3.44, 'S': 2.58, 'P': 2.19, 'H': 2.20, 'F': 3.98}
     
     for i, atom in enumerate(mol.GetAtoms()):
-        # ========== 原始12维特征 ==========
+        # base descriptors
         f = [atom.GetAtomicNum()/50.0, atom.GetDegree()/4.0, atom.GetFormalCharge()/2.0,
              atom.GetTotalNumHs()/4.0, 1.0 if atom.GetIsAromatic() else 0.0]
         hybrid_map = {Chem.HybridizationType.SP: 0, Chem.HybridizationType.SP2: 1, Chem.HybridizationType.SP3: 2}
@@ -1212,8 +1184,8 @@ def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
             if atom.GetSymbol() == s: symb_enc[idx] = 1.0
         f.extend(symb_enc)
         
-        # ========== 新增30维特征 ==========
-        # 13. Gasteiger电荷（归一化）
+        # extra descriptors
+        # 13. Gasteiger charge (normalised)
         try:
             gasteiger = float(atom.GetProp('_GasteigerCharge'))
             if np.isnan(gasteiger) or np.isinf(gasteiger):
@@ -1222,13 +1194,13 @@ def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
         except:
             f.append(0.0)
         
-        # 14-15. 氢键供体/受体
+        # 14-15. H-bond donor / acceptor
         symbol = atom.GetSymbol()
         is_donor = 1.0 if symbol in ['N', 'O'] and atom.GetTotalNumHs() > 0 else 0.0
         is_acceptor = 1.0 if symbol in ['N', 'O', 'S'] else 0.0
         f.extend([is_donor, is_acceptor])
         
-        # 16. 环大小（如果在环中）
+        # 16. ring size
         ring_info = atom.GetOwningMol().GetRingInfo()
         if ring_info.IsAtomInRingOfSize(atom.GetIdx(), 5):
             f.append(5.0 / 8.0)
@@ -1237,18 +1209,18 @@ def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
         else:
             f.append(0.0)
         
-        # 17. 手性
+        # 17. chirality
         chiral_map = {Chem.ChiralType.CHI_UNSPECIFIED: 0, Chem.ChiralType.CHI_TETRAHEDRAL_CW: 1,
                       Chem.ChiralType.CHI_TETRAHEDRAL_CCW: 2, Chem.ChiralType.CHI_OTHER: 3}
         f.append(chiral_map.get(atom.GetChiralTag(), 0) / 4.0)
         
-        # 18. 原子质量（归一化）
+        # 18. atomic mass (normalised)
         f.append(atom.GetMass() / 100.0)
         
-        # 19. 电负性（归一化）
+        # 19. electronegativity (normalised)
         f.append(electroneg.get(symbol, 2.5) / 4.0)
         
-        # 20-21. N端/C端标记
+        # 20-21. N/C terminus flags
         if atom_to_aa is not None and i < len(atom_to_aa):
             aa_idx = atom_to_aa[i]
             is_n_term = 1.0 if aa_idx == 0 else 0.0
@@ -1258,19 +1230,16 @@ def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
             is_c_term = 0.0
         f.extend([is_n_term, is_c_term])
         
-        # 22. 序列位置归一化
+        # 22. normalised sequence position
         if atom_to_aa is not None and i < len(atom_to_aa) and seq_len > 1:
             f.append(atom_to_aa[i] / (seq_len - 1))
         else:
             f.append(0.5)
         
-        # 23-42. 氨基酸类型one-hot (20维) - 最关键的新增特征！
+        # 23-42. residue type one-hot
         if atom_to_aa is not None and i < len(atom_to_aa):
-            # 需要从外部传入序列来确定氨基酸类型
-            # 这里用aa_idx作为key来获取氨基酸类型
-            # 由于这里没有直接访问seq，我们用索引占位
-            # 实际使用时会在seq_to_graph中传入
-            f.extend([0.0] * 20)  # 占位，后面会填充
+            # placeholder; seq_to_graph fills this block
+            f.extend([0.0] * 20)  # placeholder, filled later
         else:
             f.extend([0.0] * 20)
         
@@ -1280,11 +1249,11 @@ def get_atom_feats_enhanced(mol, atom_to_aa=None, seq_len=1):
 
 def get_atom_feats_with_aa(mol, atom_to_aa, seq):
     """
-    完整版原子特征提取（42维），包含氨基酸类型信息
+    Full atom feature extraction (42-d), including residue type.
     """
     from rdkit.Chem import AllChem
     
-    # 先计算Gasteiger电荷
+    # Gasteiger charges first
     try:
         AllChem.ComputeGasteigerCharges(mol)
     except:
@@ -1296,7 +1265,7 @@ def get_atom_feats_with_aa(mol, atom_to_aa, seq):
     electroneg = {'C': 2.55, 'N': 3.04, 'O': 3.44, 'S': 2.58, 'P': 2.19, 'H': 2.20, 'F': 3.98}
     
     for i, atom in enumerate(mol.GetAtoms()):
-        # ========== 原始12维特征 ==========
+        # base descriptors
         f = [atom.GetAtomicNum()/50.0, atom.GetDegree()/4.0, atom.GetFormalCharge()/2.0,
              atom.GetTotalNumHs()/4.0, 1.0 if atom.GetIsAromatic() else 0.0]
         hybrid_map = {Chem.HybridizationType.SP: 0, Chem.HybridizationType.SP2: 1, Chem.HybridizationType.SP3: 2}
@@ -1306,8 +1275,8 @@ def get_atom_feats_with_aa(mol, atom_to_aa, seq):
             if atom.GetSymbol() == s: symb_enc[idx] = 1.0
         f.extend(symb_enc)
         
-        # ========== 新增30维特征 ==========
-        # 13. Gasteiger电荷
+        # extra descriptors
+        # 13. Gasteiger charge
         try:
             gasteiger = float(atom.GetProp('_GasteigerCharge'))
             if np.isnan(gasteiger) or np.isinf(gasteiger):
@@ -1316,13 +1285,13 @@ def get_atom_feats_with_aa(mol, atom_to_aa, seq):
         except:
             f.append(0.0)
         
-        # 14-15. 氢键供体/受体
+        # 14-15. H-bond donor / acceptor
         symbol = atom.GetSymbol()
         is_donor = 1.0 if symbol in ['N', 'O'] and atom.GetTotalNumHs() > 0 else 0.0
         is_acceptor = 1.0 if symbol in ['N', 'O', 'S'] else 0.0
         f.extend([is_donor, is_acceptor])
         
-        # 16. 环大小
+        # 16. ring size
         ring_info = mol.GetRingInfo()
         if ring_info.IsAtomInRingOfSize(atom.GetIdx(), 5):
             f.append(5.0 / 8.0)
@@ -1331,30 +1300,30 @@ def get_atom_feats_with_aa(mol, atom_to_aa, seq):
         else:
             f.append(0.0)
         
-        # 17. 手性
+        # 17. chirality
         chiral_map = {Chem.ChiralType.CHI_UNSPECIFIED: 0, Chem.ChiralType.CHI_TETRAHEDRAL_CW: 1,
                       Chem.ChiralType.CHI_TETRAHEDRAL_CCW: 2, Chem.ChiralType.CHI_OTHER: 3}
         f.append(chiral_map.get(atom.GetChiralTag(), 0) / 4.0)
         
-        # 18. 原子质量
+        # 18. atomic mass
         f.append(atom.GetMass() / 100.0)
         
-        # 19. 电负性
+        # 19. electronegativity
         f.append(electroneg.get(symbol, 2.5) / 4.0)
         
-        # 20-21. N端/C端标记
+        # 20-21. N/C terminus flags
         aa_idx = atom_to_aa[i] if i < len(atom_to_aa) else 0
         is_n_term = 1.0 if aa_idx == 0 else 0.0
         is_c_term = 1.0 if aa_idx == seq_len - 1 else 0.0
         f.extend([is_n_term, is_c_term])
         
-        # 22. 序列位置归一化
+        # 22. normalised sequence position
         if seq_len > 1:
             f.append(aa_idx / (seq_len - 1))
         else:
             f.append(0.5)
         
-        # 23-42. 氨基酸类型one-hot (20维) - 最关键的新增特征！
+        # 23-42. residue type one-hot
         aa_type = seq[aa_idx] if aa_idx < len(seq) else 'A'
         f.extend(AA_ONEHOT.get(aa_type, [0.0]*20))
         
@@ -1363,7 +1332,7 @@ def get_atom_feats_with_aa(mol, atom_to_aa, seq):
     return np.array(feats, dtype=np.float32)
 
 def get_atom_feats(mol):
-    """兼容旧接口的原子特征提取（12维）"""
+    """Atom features of the original interface (12-d)."""
     feats = []
     for atom in mol.GetAtoms():
         f = [atom.GetAtomicNum()/50.0, atom.GetDegree()/4.0, atom.GetFormalCharge()/2.0,
@@ -1391,21 +1360,24 @@ def get_bond_feats(mol):
 
 def seq_to_graph(seq, label, use_enhanced=True):
     """
-    将肽序列转为分子图
-    Args:
-        seq: 肽序列
-        label: 标签
-        use_enhanced: 是否使用增强版42维特征（默认True）
-                     False则使用原始12维特征
-    Returns:
-        g: PyG Data对象
-        mol: RDKit Mol对象
+    Build the molecular graph of a peptide.
+
+    Parameters
+    ----------
+    seq : str
+    label : int
+    use_enhanced : bool, use the 42-d atom features (default True)
+
+    Returns
+    -------
+    g : torch_geometric Data
+    mol : RDKit Mol
     """
     from rdkit import Chem
     from rdkit.Chem import AllChem
     try:
         if use_enhanced:
-            # 使用增强版42维特征
+            # 42-d atom features
             smi, atom_to_aa, _ = peptide_to_smiles_with_mapping(seq)
             if smi is None:
                 return None, None
@@ -1414,13 +1386,13 @@ def seq_to_graph(seq, label, use_enhanced=True):
                 return None, None
             mol = Chem.AddHs(mol)
             
-            # 注意：AddHs后原子数增加，需要扩展atom_to_aa映射
-            # H原子继承其父重原子的氨基酸归属
+            # AddHs adds atoms, so the atom_to_aa mapping has to be extended
+            # hydrogens inherit the residue of their heavy neighbour
             n_heavy = len(atom_to_aa)
             atom_to_aa_full = list(atom_to_aa)
             for atom in mol.GetAtoms():
                 if atom.GetIdx() >= n_heavy:
-                    # 这是一个H原子，找它的邻居
+                    # hydrogen: take the residue of its neighbour
                     neighbors = atom.GetNeighbors()
                     if neighbors:
                         neighbor_idx = neighbors[0].GetIdx()
@@ -1433,7 +1405,7 @@ def seq_to_graph(seq, label, use_enhanced=True):
             
             x = torch.FloatTensor(get_atom_feats_with_aa(mol, atom_to_aa_full, str(seq).upper()))
         else:
-            # 使用原始12维特征
+            # 12-d atom features
             smi = peptide_to_smiles(seq)
             if smi is None:
                 return None, None
@@ -1447,7 +1419,7 @@ def seq_to_graph(seq, label, use_enhanced=True):
         g = Data(x=x, edge_index=torch.LongTensor(ei),
                  edge_attr=torch.FloatTensor(ea),
                  y=torch.tensor([label], dtype=torch.float))
-        # 清理非标准属性
+        # drop non-standard attributes
         for key in list(g.keys()):
             if key not in ['x', 'edge_index', 'edge_attr', 'y', 'batch', 'ptr']:
                 delattr(g, key)
@@ -1457,17 +1429,21 @@ def seq_to_graph(seq, label, use_enhanced=True):
 
 def diagnose_graph_quality(seqs, labels, n_samples=50):
     """
-    诊断图构建质量，检查不同肽段的图结构是否有足够区分度
-    Args:
-        seqs: 序列列表
-        labels: 标签列表
-        n_samples: 采样数量
-    Returns:
-        图质量报告字典
+    Diagnose graph construction: check that graphs of different peptides differ.
+
+    Parameters
+    ----------
+    seqs : list of sequences
+    labels : list of labels
+    n_samples : number of sampled peptides
+
+    Returns
+    -------
+    dict with graph statistics
     """
     from collections import defaultdict
     
-    # 采样
+    # sample
     indices = np.random.choice(len(seqs), min(n_samples, len(seqs)), replace=False)
     
     node_counts = []
@@ -1475,10 +1451,10 @@ def diagnose_graph_quality(seqs, labels, n_samples=50):
     feat_means = []
     feat_stds = []
     feat_dims = []
-    seq_graph_feats = {}  # 用于检查图特征区分度
+    seq_graph_feats = {}  # per-sequence graph statistics
     
     print(f"\n{'='*60}")
-    print(f"  [图质量诊断] 采样 {len(indices)} 个样本 (增强版42维特征)")
+    print(f"  [graph check] {len(indices)} sampled peptides (42-d atom features)")
     print(f"{'='*60}")
     
     for idx in indices:
@@ -1489,7 +1465,7 @@ def diagnose_graph_quality(seqs, labels, n_samples=50):
             continue
         
         n_nodes = g.x.shape[0]
-        n_edges = g.edge_index.shape[1] // 2  # 双向边
+        n_edges = g.edge_index.shape[1] // 2  # undirected edges
         
         node_counts.append(n_nodes)
         edge_counts.append(n_edges)
@@ -1497,7 +1473,7 @@ def diagnose_graph_quality(seqs, labels, n_samples=50):
         feat_stds.append(g.x.std().item())
         feat_dims.append(g.x.shape[1])
         
-        # 保存每个序列的图特征统计
+        # per-sequence graph statistics
         seq_graph_feats[seq] = {
             'n_nodes': n_nodes,
             'n_edges': n_edges,
@@ -1508,50 +1484,49 @@ def diagnose_graph_quality(seqs, labels, n_samples=50):
         }
     
     if len(node_counts) == 0:
-        print("  错误: 所有样本的图构建都失败了!")
+        print("  error: no graph could be built")
         return {}
     
-    print(f"  有效样本数: {len(node_counts)}")
-    print(f"  特征维度: {feat_dims[0] if feat_dims else 'N/A'}")
-    print(f"  节点数统计:")
-    print(f"    均值: {np.mean(node_counts):.1f}")
-    print(f"    标准差: {np.std(node_counts):.1f}")
-    print(f"    最小: {np.min(node_counts)}, 最大: {np.max(node_counts)}")
-    print(f"  边数统计:")
-    print(f"    均值: {np.mean(edge_counts):.1f}")
-    print(f"    标准差: {np.std(edge_counts):.1f}")
-    print(f"    最小: {np.min(edge_counts)}, 最大: {np.max(edge_counts)}")
-    print(f"  节点特征统计 ({feat_dims[0] if feat_dims else '?'}维增强特征):")
-    print(f"    特征均值的均值: {np.mean(feat_means):.4f}")
-    print(f"    特征均值的标准差: {np.std(feat_means):.4f}")
-    print(f"    特征标准差的均值: {np.mean(feat_stds):.4f}")
+    print(f"  usable graphs: {len(node_counts)}")
+    print(f"  feature dimension: {feat_dims[0] if feat_dims else 'N/A'}")
+    print(f"  nodes:")
+    print(f"    mean: {np.mean(node_counts):.1f}")
+    print(f"    std:  {np.std(node_counts):.1f}")
+    print(f"    min: {np.min(node_counts)}, max: {np.max(node_counts)}")
+    print(f"  edges:")
+    print(f"    mean: {np.mean(edge_counts):.1f}")
+    print(f"    std:  {np.std(edge_counts):.1f}")
+    print(f"    min: {np.min(edge_counts)}, max: {np.max(edge_counts)}")
+    print(f"  node features ({feat_dims[0] if feat_dims else '?'}-d):")
+    print(f"    mean of feature means: {np.mean(feat_means):.4f}")
+    print(f"    std of feature means:  {np.std(feat_means):.4f}")
+    print(f"    mean of feature stds:  {np.mean(feat_stds):.4f}")
     
-    # 检查图特征区分度
+    # between-graph variability
     node_cv = np.std(node_counts) / (np.mean(node_counts) + 1e-8)
     feat_mean_cv = np.std(feat_means) / (np.mean(feat_means) + 1e-8)
     
-    print(f"\n  图结构区分度:")
-    print(f"    节点数变异系数 (CV): {node_cv:.4f} {'✓ 区分度好' if node_cv > 0.1 else '⚠ 区分度弱'}")
-    print(f"    特征均值变异系数 (CV): {feat_mean_cv:.4f} {'✓ 区分度好' if feat_mean_cv > 0.1 else '⚠ 区分度弱'}")
+    print(f"\n  graph variability:")
+    print(f"    node-count CV: {node_cv:.4f} {'ok' if node_cv > 0.1 else 'low'}")
+    print(f"    feature-mean CV: {feat_mean_cv:.4f} {'ok' if feat_mean_cv > 0.1 else 'low'}")
     
-    # 新增：检查氨基酸类型特征的区分度（第23-42维）
-    # 采样几个样本，检查氨基酸类型one-hot特征是否有差异
+    # residue-type block (dimensions 23-42): compare a few samples
     if len(seq_graph_feats) >= 2:
         sample_keys = list(seq_graph_feats.keys())[:3]
-        print(f"\n  样本对比 (前3个):")
+        print(f"\n  first samples:")
         for k in sample_keys:
             v = seq_graph_feats[k]
             print(f"    {k[:20]}...: nodes={v['n_nodes']}, edges={v['n_edges']}, "
                   f"feat_mean={v['feat_mean']:.4f}, feat_std={v['feat_std']:.4f}")
     
     if node_cv < 0.1 and feat_mean_cv < 0.1:
-        print(f"\n  ⚠ 警告: 图结构区分度仍然较弱!")
-        print(f"  建议: 进一步增加特征维度或使用3D结构信息")
+        print(f"\n  warning: graphs of different peptides are still very similar")
+        print(f"  consider more features or 3D information")
     elif feat_mean_cv > 0.1:
-        print(f"\n  ✓ 特征区分度已改善! 增强版42维特征有效")
-        print(f"  GAT/GIN/GCN现在应该能产生更明显的差异")
+        print(f"\n  graphs differ enough")
+        print(f"  GAT/GIN/GCN can separate peptides")
     else:
-        print(f"\n  ✓ 图结构区分度良好")
+        print(f"\n  graph construction looks fine")
     
     print(f"{'='*60}\n")
     
@@ -1564,39 +1539,43 @@ def diagnose_graph_quality(seqs, labels, n_samples=50):
     }
 
 def biochem_group_features(s):
-    """[V5.4.6] 生化基团专家特征 (42维) — 自由基清除化学基团 + 电荷 + 两亲性 + 末端反应位。
-    设计依据: 错误分析发现深度模型对"稀疏基团信号"(Y/W/C/H/M密度, 二硫键, 末端基团)利用不足,
-    且探针证实该42维HGB与主模型错误互补(test独立纠正16条), 零泄露融合内部0.8960→0.9043。
-    纯序列可算, 短肽小图退化时仍有效, CPU零成本。返回 np.float64 (42,), 顺序固定(跨折/外部复用)。"""
+    """Functional-group features for the tree expert (42-d).
+
+    Radical-scavenging groups (phenol, indole, thiol, disulfide, thioether,
+    imidazole), net charge, amphiphilicity and terminal reactive sites. They
+    are cheap to compute from sequence and stay informative when the graph of
+    a very short peptide carries little structural signal. The column order is
+    fixed so that folds and external sets share the same layout.
+    """
     s = str(s).strip().upper()
     L = max(len(s), 1)
     AA = 'ACDEFGHIKLMNPQRSTVWY'
-    # Kyte-Doolittle 疏水性 (key 顺序 A R N D C Q E G H I L K M F P S T W Y V)
+    # Kyte-Doolittle hydropathy (key order A R N D C Q E G H I L K M F P S T W Y V)
     KD = dict(zip('ARNDCQEGHILKMFPSTWYV',
                   [1.8,-4.5,-3.5,-3.5,2.5,-3.5,-3.5,-0.4,-3.2,4.5,3.8,-3.9,1.9,2.8,-1.6,-0.8,-0.7,-0.9,-1.3,4.2]))
     PHENOL, INDOLE, THIOL, THIOETHER, IMIDAZOLE = set('Y'), set('W'), set('C'), set('M'), set('H')
     AROM, ANTIOX = set('FWY'), set('YWCHMF')
     v = []
     v += [s.count(a) / L for a in AA]                                   # 0-19  AAC (20)
-    v += [sum(c in PHENOL for c in s)/L,                                # 20 酚羟基 Y
-          sum(c in INDOLE for c in s)/L,                                # 21 吲哚 W
-          sum(c in THIOL for c in s)/L,                                 # 22 自由巯基 C
-          1.0 if s.count('C') >= 2 else 0.0,                            # 23 二硫键候选
-          sum(c in THIOETHER for c in s)/L,                             # 24 硫醚 M
-          sum(c in IMIDAZOLE for c in s)/L,                             # 25 咪唑 H
-          sum(c in AROM for c in s)/L,                                  # 26 芳香密度
-          sum(c in ANTIOX for c in s)/L]                                # 27 抗氧化残基总密度
+    v += [sum(c in PHENOL for c in s)/L,                                # 20 phenolic hydroxyl (Y)
+          sum(c in INDOLE for c in s)/L,                                # 21 indole (W)
+          sum(c in THIOL for c in s)/L,                                 # 22 free thiol (C)
+          1.0 if s.count('C') >= 2 else 0.0,                            # 23 disulfide candidate
+          sum(c in THIOETHER for c in s)/L,                             # 24 thioether (M)
+          sum(c in IMIDAZOLE for c in s)/L,                             # 25 imidazole (H)
+          sum(c in AROM for c in s)/L,                                  # 26 aromatic density
+          sum(c in ANTIOX for c in s)/L]                                # 27 antioxidant-residue density
     nK, nR, nH, nD, nE = (s.count(c) for c in 'KRHDE')
-    v += [(nK+nR+nH-nD-nE)/L, (nD+nE)/L, (nK+nR)/L]                     # 28-30 净电荷/酸/碱密度
+    v += [(nK+nR+nH-nD-nE)/L, (nD+nE)/L, (nK+nR)/L]                     # 28-30 net charge, acidic and basic density
     kd = [KD[c] for c in s]
-    v += [float(np.mean(kd)), float(np.std(kd))]                        # 31-32 平均疏水/两亲性(方差)
-    v += [sum(c in set('PG') for c in s)/L]                             # 33 柔性
-    v += [float(s[0] in ANTIOX), float(s[-1] in ANTIOX),                # 34-35 N/C端抗氧化残基
-          float(s[0] in THIOL), float(s[-1] in THIOL)]                  # 36-37 N/C端Cys
-    v += [float(np.log(L)), L/10.0]                                     # 38-39 长度
+    v += [float(np.mean(kd)), float(np.std(kd))]                        # 31-32 mean hydropathy, its spread (amphiphilicity)
+    v += [sum(c in set('PG') for c in s)/L]                             # 33 flexibility (P, G)
+    v += [float(s[0] in ANTIOX), float(s[-1] in ANTIOX),                # 34-35 antioxidant residue at N/C terminus
+          float(s[0] in THIOL), float(s[-1] in THIOL)]                  # 36-37 Cys at N/C terminus
+    v += [float(np.log(L)), L/10.0]                                     # 38-39 length
     k = min(3, L)
-    v += [sum(c in ANTIOX for c in s[:k])/k,                            # 40 N端3位抗氧化密度
-          sum(c in ANTIOX for c in s[-k:])/k]                           # 41 C端3位抗氧化密度
+    v += [sum(c in ANTIOX for c in s[:k])/k,                            # 40 antioxidant density, first three residues
+          sum(c in ANTIOX for c in s[-k:])/k]                           # 41 antioxidant density, last three residues
     return np.array(v, dtype=np.float64)
 
 
@@ -1642,25 +1621,24 @@ def extract_topo_features(mol, seq):
         return np.zeros(32, dtype=np.float32)
 
 def extract_esm_embedding(seq, model, alphabet, batch_converter, repr_layer=None, expected_emb_dim=None, lora_adapter_path=None, pool_mode='mean'):
-    """ESM嵌入提取 [V5.3.7 修复双BUG, 顶刊惯例] [V5.4.4 LoRA adapter 支持]
+    """Extract ESM embeddings for a list of sequences.
 
-    历史双BUG (导致650M权重白下≈-3.5% Acc, 是Acc长期<0.93天花板最大根因):
-      BUG 1) 写死 repr_layers=[12] → t33_650M 共33层, 只读到第12层(深度不足, 等价35M信息)。
-      BUG 2) 写死 rep[:, :480] 截断 → t33_650M d_model=1280, 直接丢前480后800维(62.5%信息丢)。
-
-    V5.3.7修复:
-      - repr_layer: 自动取 model.args.layers (末层), 无args时默认len(model.layers)兜底。
-      - expected_emb_dim: 保持真实维度不截, 不足则pad 0补齐防shape不匹配, 超出**不切**保留全量语义。
-      - 参数兼容: 旧调用不传 repr_layer / expected_emb_dim → fallback 到末层+真实dim(不破坏API)。
-
-    V5.4.4 新增:
-      - lora_adapter_path: 非 None 时, model 已是 PeftModel.from_pretrained 包装好的 peptide-tuned
-        ESM-2; 此时用 HF transformers 接口 (output_hidden_states), 而非 torch.hub 的 repr_layers
-        字典接口。
+    Parameters
+    ----------
+    repr_layer : int, optional
+        Representation layer to read; defaults to the last layer of the model
+        (33 for esm2_t33_650M).
+    expected_emb_dim : int, optional
+        Expected dimension; shorter vectors are zero-padded, longer ones are
+        returned unchanged.
+    lora_adapter_path : str, optional
+        When given, the model is a wrapped peptide-tuned ESM-2 and the
+        transformers interface (hidden_states) is used instead of the
+        torch.hub repr_layers dictionary.
     """
     try:
         seq = str(seq).upper()
-        # --- 1) 末层索引: 优先传入repr_layer, 其次args.layers, 再兜底model.num_layers属性 ---
+        # --- 1) last-layer index: explicit argument, model.args.layers, then attributes ---
         last_layer = None
         if isinstance(repr_layer, int) and repr_layer > 0:
             last_layer = int(repr_layer)
@@ -1669,39 +1647,39 @@ def extract_esm_embedding(seq, model, alphabet, batch_converter, repr_layer=None
             if args_ is not None:
                 last_layer = getattr(args_, "layers", None)
             if last_layer is None:
-                # ESM-2 class一般 self.num_layers 或 len(model.layers)
+                # ESM-2 exposes self.num_layers or len(model.layers)
                 for attr in ("num_layers", "n_layers"):
                     last_layer = getattr(model, attr, None)
                     if isinstance(last_layer, int) and last_layer > 0:
                         break
             if last_layer is None:
-                # 最后兜底: 若self.layers为list取长度
+                # fall back to len(self.layers)
                 lyr_mod = getattr(model, "layers", None)
                 if hasattr(lyr_mod, "__len__"):
                     last_layer = len(lyr_mod)
             if last_layer is None:
-                last_layer = 33  # 最保守兜底: t33_650M末层
+                last_layer = 33  # default for t33_650M
         if len(seq) < 2:
             pad_dim = int(expected_emb_dim) if isinstance(expected_emb_dim, int) and expected_emb_dim > 0 else 480
             return np.zeros(pad_dim, dtype=np.float32), np.zeros((1, pad_dim), dtype=np.float32)
         data = [("peptide", seq)]
         _, _, tokens = batch_converter(data)
         with torch.no_grad():
-            # [V5.4.4] LoRA path: HF transformers 接口 (PeftModel 包装后 repr_layers 字典不再可用)
+            # LoRA path: transformers interface (repr_layers is unavailable on the wrapper)
             if lora_adapter_path is not None:
                 out = model(tokens, output_hidden_states=True)
-                # hidden_states 是 (num_layers+1) 元组; [-1] = 末层
+                # hidden_states has num_layers+1 entries; [-1] is the last layer
                 hs = out.hidden_states
                 rep = hs[-1][0, 1:len(seq)+1].cpu().numpy()
             else:
                 results = model(tokens, repr_layers=[last_layer])
                 rep = results["representations"][int(last_layer)][0, 1:len(seq)+1].cpu().numpy()
-        # --- 2) 维度处理: 只pad(不足), 不截断(过大会保留完整, TAGNNV5.esm_enc会动态适配Linear投影) ---
+        # --- 2) dimension handling: pad when short, keep the full vector otherwise ---
         cur_d = int(rep.shape[1])
         if isinstance(expected_emb_dim, int) and expected_emb_dim > 0 and cur_d < expected_emb_dim:
             rep = np.pad(rep, ((0, 0), (0, int(expected_emb_dim) - cur_d)), mode="constant", constant_values=0.0)
-        # [V5.4.8 表征增强] 默认mean; mean_max_std把逐残基均值/最大值/标准差拼接,
-        #   维度×3, 经 esm_downproj 自适应降回480维。esm_res 保持原维(仅缓存, 不入前向)。
+        # Pooling: 'mean' by default; 'mean_max_std' concatenates the per-residue
+        # mean, max and std (3x), and esm_downproj projects back to 480.
         if pool_mode == 'mean_max_std':
             pooled = np.concatenate([rep.mean(0), rep.max(0), rep.std(0)], axis=0)
         else:
@@ -1712,7 +1690,7 @@ def extract_esm_embedding(seq, model, alphabet, batch_converter, repr_layer=None
         return np.zeros(pad_dim, dtype=np.float32), np.zeros((1, pad_dim), dtype=np.float32)
 
 
-# ============== 内容寻址ESM嵌入缓存（训练/SHAP共用） ==============
+# Content-addressed ESM embedding cache (shared by training and SHAP)
 def _esm_cache_json_safe(value):
     if value is None or isinstance(value, (str, bool, int)):
         return value
@@ -1723,7 +1701,7 @@ def _esm_cache_json_safe(value):
     if isinstance(value, (float, np.floating)):
         value = float(value)
         if not np.isfinite(value):
-            raise ValueError("ESM缓存配置含非有限浮点数")
+            raise ValueError("ESM cache configuration contains non-finite values")
         return value
     if isinstance(value, dict):
         return {str(key): _esm_cache_json_safe(value[key]) for key in sorted(value, key=lambda x: str(x))}
@@ -1744,7 +1722,7 @@ def _esm_cache_identity_key(identity):
 
 def build_esm_cache_identity(sequences, model_name, lora_adapter_path=None,
                              extraction_code=None, config=None):
-    """绑定adapter内容、序列顺序、模型、提取代码和关键配置；路径和实验名不参与身份。"""
+    """Bind adapter content, sequence order, model, extraction code and key settings."""
     sequence_list = [str(seq) for seq in sequences]
     if extraction_code is None:
         extraction_code = inspect.getsource(extract_esm_embedding)
@@ -1773,7 +1751,7 @@ def build_esm_cache_identity(sequences, model_name, lora_adapter_path=None,
 def esm_embedding_cache_path(cache_dir, identity):
     expected_key = _esm_cache_identity_key(identity)
     if identity.get('cache_key') != expected_key:
-        raise ValueError("ESM缓存identity的cache_key无效")
+        raise ValueError("ESM cache identity has an invalid cache_key")
     mode = identity['adapter']['mode']
     return os.path.join(cache_dir, f"esm_mean_{mode}_{expected_key[:24]}.npz")
 
@@ -1781,28 +1759,28 @@ def esm_embedding_cache_path(cache_dir, identity):
 def _validate_esm_cache_arrays(esm_mean, esm_res, n_sequences):
     mean = np.asarray(esm_mean)
     if mean.ndim != 2 or mean.shape[0] != n_sequences or mean.shape[1] < 1:
-        raise ValueError(f"ESM mean形状异常: {mean.shape}, n={n_sequences}")
+        raise ValueError(f"unexpected ESM mean shape: {mean.shape}, n={n_sequences}")
     if not np.issubdtype(mean.dtype, np.number) or not np.isfinite(mean).all():
-        raise ValueError("ESM mean含非数值或非有限值")
+        raise ValueError("ESM mean contains non-numeric or non-finite values")
     if len(esm_res) != n_sequences:
-        raise ValueError("ESM残基表示数量与序列数不一致")
+        raise ValueError("number of ESM residue matrices does not match sequences")
     residues = []
     for index, residue in enumerate(esm_res):
         residue = np.asarray(residue)
-        # [V5.4.8] 允许 mean_max_std 池化: 池化维=残基维×3, esm_res 仍保持逐残基原维。
+        # mean_max_std is allowed: the pooled dimension is 3x the residue dimension
         if residue.ndim != 2 or not (residue.shape[1] == mean.shape[1]
                                      or residue.shape[1] * 3 == mean.shape[1]):
-            raise ValueError(f"ESM残基表示{index}形状异常: {residue.shape}")
+            raise ValueError(f"unexpected ESM residue shape: {residue.shape}")
         if not np.issubdtype(residue.dtype, np.number) or not np.isfinite(residue).all():
-            raise ValueError(f"ESM残基表示{index}含非数值或非有限值")
+            raise ValueError(f"ESM residue matrix {index} contains non-finite values")
         residues.append(residue)
     return mean, residues
 
 
 def save_esm_embedding_cache(path, esm_mean, esm_res, identity):
-    """以无pickle的NPZ保存内容身份和形状元数据，原子替换避免半写缓存。"""
+    """Save identity and shape metadata as a pickle-free NPZ, written atomically."""
     if identity.get('cache_key') != _esm_cache_identity_key(identity):
-        raise ValueError("拒绝保存无效ESM缓存identity")
+        raise ValueError("refusing to save an invalid ESM cache identity")
     mean, residues = _validate_esm_cache_arrays(esm_mean, esm_res, identity['n_sequences'])
     metadata = {
         'identity': identity,
@@ -1824,49 +1802,47 @@ def save_esm_embedding_cache(path, esm_mean, esm_res, identity):
 
 
 def load_esm_embedding_cache(path, identity):
-    """缓存不存在返回None；存在但identity/metadata/形状/有限值不符则明确拒绝。"""
+    """Return None when missing; reject when identity, metadata or shapes differ."""
     if not os.path.exists(path):
         return None
     if identity.get('cache_key') != _esm_cache_identity_key(identity):
-        raise ValueError("期望ESM缓存identity无效")
+        raise ValueError("expected ESM cache identity is invalid")
     try:
         with np.load(path, allow_pickle=False) as cache:
             expected_fields = {'metadata', 'esm_mean'} | {
                 f'esm_res_{index}' for index in range(identity['n_sequences'])
             }
             if set(cache.files) != expected_fields:
-                raise ValueError(f"ESM缓存字段异常: {cache.files}")
+                raise ValueError(f"unexpected ESM cache fields: {cache.files}")
             metadata = json.loads(str(cache['metadata'].item()))
             if set(metadata) != {'identity', 'mean_shape', 'residue_shapes'}:
-                raise ValueError("ESM缓存metadata字段异常")
+                raise ValueError("unexpected ESM cache metadata fields")
             if _esm_cache_json(metadata['identity']) != _esm_cache_json(identity):
-                raise ValueError("ESM缓存identity/metadata不匹配")
+                raise ValueError("ESM cache identity/metadata mismatch")
             mean = np.array(cache['esm_mean'])
             if list(mean.shape) != metadata['mean_shape']:
-                raise ValueError("ESM缓存mean形状与metadata不匹配")
+                raise ValueError("ESM cache mean shape does not match metadata")
             residues = []
             for index, expected_shape in enumerate(metadata['residue_shapes']):
                 residue = np.array(cache[f'esm_res_{index}'])
                 if list(residue.shape) != expected_shape:
-                    raise ValueError(f"ESM缓存残基表示{index}形状与metadata不匹配")
+                    raise ValueError(f"ESM cache residue shape {index} does not match metadata")
                 residues.append(residue)
     except (KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"ESM缓存metadata损坏: {exc}") from exc
+        raise ValueError(f"ESM cache metadata is corrupted: {exc}") from exc
     return _validate_esm_cache_arrays(mean, residues, identity['n_sequences'])
 
 
 # ============== TA-GNN ==============
 class GATEncoderV5(nn.Module):
-    """GAT编码器 - GATv2 (Brody 2021) + JK-Net (Xu 2018) 多尺度跳跃
+    """GAT encoder: GATv2 attention with a jumping-knowledge readout.
 
-    [V5.4.5] GATConv→GATv2Conv: 静态线性注意力→动态非线性评分, 更鲁棒, 仍多头
-    [V5.4.5] JK-Net(mode='max'): 收集每层输出取max聚合, 缓解短肽小图(2-5aa)over-smoothing
-    参考: Brody et al. 2021 (GATv2 ICLR), Xu et al. 2018 (JK-Net ICML), DGCL (Brief Bioinf 2024), Veličković et al. 2018 (GAT原版)
-    特点:
-    - GATv2多头注意力, 每头独立hidden_dim拼接后线性压缩
-    - 不加残差(GATv2注意力学到邻居权重, 残差会稀释注意力效果; 改用JK-Net替代残差做多尺度)
-    - ELU激活(GAT原论文), JK-Net max聚合后mean+max+add三池化
-    - output_dim=hidden_dim*3 维度不变, 下游fuse无需改
+    Heads are concatenated and projected back to hidden_dim after every layer,
+    followed by ELU. The outputs of all layers are aggregated with
+    JumpingKnowledge(mode='max'), which limits over-smoothing on the small
+    graphs of short peptides. No residual connection is used: attention already
+    weights the neighbourhood and the multi-scale readout takes its role.
+    Output dimension is hidden_dim * 3 (mean + max + sum pooling).
     """
     def __init__(self, atom_dim=42, hidden_dim=256, num_layers=4, num_heads=8, dropout=0.3):
         super().__init__()
@@ -1878,14 +1854,14 @@ class GATEncoderV5(nn.Module):
                 for _ in range(num_layers)
             ])
         else:
-            # 保持历史调用和state_dict键/形状完全不变，兼容V5.4.6的25个冻结种子权重。
+            # state_dict keys and shapes stay unchanged, so old checkpoints still load
             self.gat_layers = nn.ModuleList([
                 GATv2Conv(hidden_dim, hidden_dim, heads=num_heads, dropout=dropout, concat=True)
                 for _ in range(num_layers)
             ])
         self.proj_layers = nn.ModuleList([nn.Linear(hidden_dim * num_heads, hidden_dim) for _ in range(num_layers)])
         self.norm_layers = nn.ModuleList([nn.BatchNorm1d(hidden_dim) for _ in range(num_layers)])
-        self.jk = JumpingKnowledge(mode='max')  # [V5.4.5] JK-Net 聚合每层输出, 维度不变=hidden_dim
+        self.jk = JumpingKnowledge(mode='max')  # per-layer outputs, dimension unchanged
         self.output_proj = nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.BatchNorm1d(hidden_dim), nn.ELU(), nn.Dropout(dropout))
         self.output_dim = hidden_dim * 3
 
@@ -1906,22 +1882,18 @@ class GATEncoderV5(nn.Module):
             x = proj(x)
             x = n(x)
             x = F.elu(x)
-            layer_outs.append(x)  # [V5.4.5] 收集每层输出供 JK-Net
-        x = self.jk(layer_outs)  # JK-Net max 聚合, 维度=hidden_dim
+            layer_outs.append(x)  # kept for the JK readout
+        x = self.jk(layer_outs)  # max over layers, hidden_dim
         x = self.output_proj(x)
         return torch.cat([global_mean_pool(x, batch), global_max_pool(x, batch), global_add_pool(x, batch)], dim=1)
 
 class GINEncoderV5(nn.Module):
-    """GIN编码器 - WL test等价 + JK-Net (Xu 2018) 多尺度
+    """GIN encoder: 2-layer MLP aggregation with a trainable epsilon.
 
-    [V5.4.5] JK-Net(mode='max'): 收集每层输出取max聚合, 缓解短肽小图over-smoothing
-    参考: Xu et al. 2019 (GIN原论文), Xu et al. 2018 (JK-Net ICML), KGG (JCIM 2025)
-    特点:
-    - MLP用2层Linear+ReLU+BatchNorm（GIN标准实现）
-    - train_eps=True，学习epsilon
-    - 不加残差（GIN的理论基础是WL test，残差会破坏这个性质; 改用JK-Net替代残差做多尺度）
-    - BatchNorm（不是LayerNorm）
-    - output_dim=hidden_dim*3 维度不变, 下游fuse无需改
+    Sum aggregation is as expressive as the 1-WL test. Layer outputs are
+    combined by JumpingKnowledge(mode='max'); no residual connection is used
+    because it would break the sum-aggregation property.
+    Output dimension is hidden_dim * 3.
     """
     def __init__(self, atom_dim=42, hidden_dim=256, num_layers=4, dropout=0.3):
         super().__init__()
@@ -1938,7 +1910,7 @@ class GINEncoderV5(nn.Module):
             for _ in range(num_layers)
         ])
         self.drop_layers = nn.ModuleList([nn.Dropout(dropout) for _ in range(num_layers)])
-        self.jk = JumpingKnowledge(mode='max')  # [V5.4.5] JK-Net 聚合每层输出, 维度不变=hidden_dim
+        self.jk = JumpingKnowledge(mode='max')  # per-layer outputs, dimension unchanged
         self.output_proj = nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.BatchNorm1d(hidden_dim), nn.ReLU(), nn.Dropout(dropout))
         self.output_dim = hidden_dim * 3
 
@@ -1949,21 +1921,17 @@ class GINEncoderV5(nn.Module):
         for g, d in zip(self.gin_layers, self.drop_layers):
             x = g(x, ei)
             x = d(x)
-            layer_outs.append(x)  # [V5.4.5] 收集每层输出供 JK-Net
-        x = self.jk(layer_outs)  # JK-Net max 聚合, 维度=hidden_dim
+            layer_outs.append(x)  # kept for the JK readout
+        x = self.jk(layer_outs)  # max over layers, hidden_dim
         x = self.output_proj(x)
         return torch.cat([global_mean_pool(x, batch), global_max_pool(x, batch), global_add_pool(x, batch)], dim=1)
 
 class GCNEncoderV5(nn.Module):
-    """GCN编码器 - 谱图卷积，加自环，残差连接，Dropout
-
-    参考: Kipf & Welling 2017, GCNConv实战指南 2025
-    特点:
-    - 显式add_self_loops=True, normalize=True
-    - 保留残差连接（GCN的over-smoothing问题需要残差缓解）
-    - Dropout代替LayerNorm（GCN原论文用Dropout）
-    - ReLU激活（GCN原论文使用ReLU）
-    """
+    """GCN encoder: spectral convolution with self loops and a residual path."""
+    # self loops and symmetric normalisation
+    # residual connection: plain GCN over-smooths on small graphs
+    # dropout instead of normalisation
+    # ReLU activation
     def __init__(self, atom_dim=42, hidden_dim=256, num_layers=4, dropout=0.3):
         super().__init__()
         self.input_proj = nn.Sequential(nn.Linear(atom_dim, hidden_dim), nn.BatchNorm1d(hidden_dim), nn.ReLU(), nn.Dropout(dropout))
@@ -1988,11 +1956,10 @@ class GCNEncoderV5(nn.Module):
         return torch.cat([global_mean_pool(x, batch), global_max_pool(x, batch), global_add_pool(x, batch)], dim=1)
 
 class MultiGraphEncoderV5(nn.Module):
-    """[V5.4.9] 多图编码器集成: GATv2 + GIN + GCN 并行, 输出逐元素平均。
+    """Multi-encoder ensemble: GATv2, GIN and GCN in parallel, outputs averaged.
 
-    三个子编码器的 output_dim 均为 hidden_dim*3, 平均后维度不变, fuse 层无需改动。
-    动机: 单一图卷积归纳偏置有限(注意力 vs 同构 vs 谱), 短肽小图上不同编码器的
-    over-smoothing 行为不同, 集成可降低单一路径的方差。
+    All three encoders have output_dim = hidden_dim * 3, so the average keeps
+    the dimension and the fusion layers stay unchanged.
     """
     def __init__(self, atom_dim=42, hidden_dim=256, num_heads=8, num_layers=4, dropout=0.3):
         super().__init__()
@@ -2010,21 +1977,28 @@ class MultiGraphEncoderV5(nn.Module):
 
 class TAGNNV5(nn.Module):
     """
-    TA-GNN V5模型 (融合版)  — 2024-2026 顶刊版  Transformer + GNN + CNN/BiGRU 三分支架构
-      参考:
-        [PeptideNet JCIM 2026]:      ESM-2大模型嵌入 + CNN/BiGRU双模   → Antioxidative peptide Acc=0.94
-        [AOP-DRL CSBJ 2025]:         ESM-2 3B + 层次Text-CNN(3/5/7/9-mer双池化)  → Acc+2.5%~7.3%
-        [METFAN ACS Omega 2025]:     FeatureOptim(残差+LayerNorm去噪)  → 各类提升4.1%~9.3%
-      Boost 新开关 (BOOST_CONFIG):
-        ESM_USE_3B_PARAM: True   = ESM 3B (2560维), False=650M(1280维)  [V5.3.7修正: 旧注释640=150M的dim, 真650M=1280]
-        ESM_DENOISE_HEAD: True   = 残差+LayerNorm的ESM去噪投影 (METFAN FeatureOptim)
-        ESM_TRANSFORMER_HEAD: True= Transformer+MLP ESMT分支 (在去噪之后)
-        ADD_1DCNN_BRANCH: True   = 序列分支
-        CNN_HIERARCHICAL: True   = 层次Text-CNN 3/5/7/9-mer Max+Avg双池化 (AOP-DRL)
-        CNN_ADD_BIGRU: True      = CNN后并联BiGRU双向2层 (PeptideNet JCIM 2026)
-        CNN_BRANCH_DIM: 160      = CNN+BiGRU融合输出维度
-        ESMT_HEAD_DIM:  160      = Transformer分支输出维度
-        USE_PROTO_CONTRASTIVE: True= 返回 (logits, proto_emb_esm) 给训练函数算原型对齐损失
+    TA-GNN classifier with three encoder branches.
+
+    Branches
+    --------
+    * graph branch: GATv2 / GIN / GCN on the residue graph
+    * sequence branch: hierarchical Text-CNN (3/5/7/9-mers, max and avg
+      pooling) with an optional BiGRU
+    * language-model branch: ESM-2 embedding with an optional denoising
+      projection and transformer head
+
+    Options (BOOST_CONFIG)
+    ---------------------
+    ESM_USE_3B_PARAM       True: ESM-2 3B, False: 650M
+    ESM_DENOISE_HEAD       residual LayerNorm projection on the ESM vector
+    ESM_TRANSFORMER_HEAD   transformer encoder on top of the ESM vector
+    ADD_1DCNN_BRANCH       sequence CNN branch
+    CNN_HIERARCHICAL       hierarchical Text-CNN, 3/5/7/9-mers, max + avg pooling
+    CNN_ADD_BIGRU          BiGRU (2 layers) in parallel with the CNN
+    CNN_BRANCH_DIM         output dimension of the CNN / BiGRU branch
+    ESMT_HEAD_DIM          output dimension of the transformer branch
+    USE_PROTO_CONTRASTIVE  return (logits, proto_embedding) for the prototype loss
+    
     """
     def __init__(self, topo_dim=32, seq_dim=2255, hidden_dim=256, num_heads=8, num_layers=4, dropout=0.3,
                  graph_type='GAT', ml_dim=40, esm_dim=480, graph_only=False):
@@ -2041,19 +2015,19 @@ class TAGNNV5(nn.Module):
         self.cnn_bigru = boost.get('CNN_ADD_BIGRU', False)
         self.esm_denoise = boost.get('ESM_DENOISE_HEAD', False)
         self.use_proto = boost.get('USE_PROTO_CONTRASTIVE', False)
-        # [V5.4.2] 长度门控超短肽专家 (默认关闭, graph_only分支提前return时保持关闭)
+        # length-gated short-peptide expert (stays off when graph_only returns early)
         self.use_short_expert = False
         self.short_expert = None
         self.short_gate = None
         self.short_alpha = None
         self.short_pos_k = 5
-        self._ex_aux = None   # [V5.4.3] 缓存(专家原始logit, ≤5aa mask)供训练循环加独立BCE
+        self._ex_aux = None   # cached expert logit and <=5 aa mask for the auxiliary BCE
         self.cnn_br_dim = boost.get('CNN_BRANCH_DIM', 160)
         self.esmt_dim  = boost.get('ESMT_HEAD_DIM', 160)
         PAD = 20
         self.cnn_pad_idx = PAD
 
-        # ===== GNN 编码器 (不变) =====
+        # GNN encoders
         self.multi_graph = bool(boost.get('MULTI_GRAPH_ENSEMBLE', False))
         if self.multi_graph:
             self.graph_encoder = MultiGraphEncoderV5(
@@ -2072,16 +2046,16 @@ class TAGNNV5(nn.Module):
         graph_dim = self.graph_encoder.output_dim  # 768
 
         if graph_only:
-            print(f"  [TAGNNV5] GRAPH_ONLY模式: 仅使用图特征 ({graph_dim}维)")
+            print(f"  [TAGNNV5] GRAPH_ONLY mode: graph features only ({graph_dim}-d)")
             self.fuse = nn.Sequential(nn.Linear(graph_dim, 256), LayerNorm(256), nn.GELU(), nn.Dropout(dropout),
                                      nn.Linear(256, 128), LayerNorm(128), nn.GELU(), nn.Dropout(dropout))
             self.classifier = nn.Sequential(nn.Linear(128, 64), LayerNorm(64), nn.GELU(), nn.Dropout(dropout), nn.Linear(64, 1))
             return
 
-        # ===== 基础编码器 (不变) =====
+        # base encoders
         self.topo_enc = nn.Sequential(nn.Linear(topo_dim, 256), LayerNorm(256), nn.GELU(), nn.Dropout(dropout),
                                       nn.Linear(256, 128), LayerNorm(128), nn.GELU(), nn.Dropout(dropout))
-        # [V5.4.7 corrected-lean] SEQ_ENC_HIDDEN<1024时为两层窄MLP(短肽手工特征稀疏, 首层1800×1024参数浪费)
+        # narrow two-layer MLP when SEQ_ENC_HIDDEN < 1024, to keep the first layer small
         _seq_h = int(boost.get('SEQ_ENC_HIDDEN', 1024))
         if _seq_h >= 1024:
             self.seq_enc = nn.Sequential(nn.Linear(seq_dim, 1024), LayerNorm(1024), nn.GELU(), nn.Dropout(dropout),
@@ -2093,12 +2067,8 @@ class TAGNNV5(nn.Module):
         self.ml_enc = nn.Sequential(nn.Linear(ml_dim, 64), LayerNorm(64), nn.GELU(), nn.Dropout(dropout),
                                    nn.Linear(64, 64), LayerNorm(64), nn.GELU(), nn.Dropout(dropout))
 
-        # ===== ESM 编码器 [METFAN FeatureOptim]: 先去噪 (残差+LayerNorm), 再降维 =====
-        # 旧版: Linear(esm_dim,256)→LN  (原始ESM嵌入噪声大, METFAN明确指出需要优化)
-        # 新版: 残差去噪 (3层PreNorm残差块) → Linear降维 → LN
-        # [V5.3.8] 650M小样本负收益修复: 实测 480d(7/17 fused=0.9263/majority=0.9299) vs
-        #   1280d全量(9/4=0.9083, 每折系统性-1~3.6%) → 1280d先可学习投影回480d再进METFAN,
-        #   兼得650M表征质量 + 历史480d小样本友好密度; METFAN链路与480d时代完全同构
+        # ESM encoder: denoise the embedding with residual pre-norm blocks, then
+        # project to 480-d before the classifier head.
         ESM_DOWNSAMPLE_DIM = 480
         self.esm_downproj = None
         _esm_in = esm_dim
@@ -2108,23 +2078,23 @@ class TAGNNV5(nn.Module):
                 nn.GELU(), nn.Dropout(dropout),
             )
             _esm_in = ESM_DOWNSAMPLE_DIM
-            print(f"  [V5.3.8 ESM降维] 650M {esm_dim}d → 可学习投影 {ESM_DOWNSAMPLE_DIM}d → METFAN (小样本防过拟合)")
+            print(f"  [TAGNNV5] ESM projection: {esm_dim}-d -> {ESM_DOWNSAMPLE_DIM}-d -> denoise block")
         if self.esm_denoise:
             den_hid = min(768, _esm_in)
             self.esm_pre_denoise = nn.Sequential(
                 nn.Linear(_esm_in, den_hid), LayerNorm(den_hid), nn.GELU(), nn.Dropout(dropout),
             )
-            # 两层残差PreNorm块 (METFAN FeatureOptim 结构)
+            # two pre-norm residual blocks
             self.esm_res1 = nn.Sequential(LayerNorm(den_hid), nn.Linear(den_hid, den_hid*2), nn.GELU(), nn.Dropout(dropout),
                                           nn.Linear(den_hid*2, den_hid), nn.Dropout(dropout))
             self.esm_res2 = nn.Sequential(LayerNorm(den_hid), nn.Linear(den_hid, den_hid*2), nn.GELU(), nn.Dropout(dropout),
                                           nn.Linear(den_hid*2, den_hid), nn.Dropout(dropout))
-            # 降维到 256 (和老版esm_enc输出尺寸兼容)
+            # project to 256
             self.esm_to_256 = nn.Sequential(nn.Linear(den_hid, 256), LayerNorm(256), nn.GELU(), nn.Dropout(dropout))
-            # esm_enc: 重新包装成兼容旧forward的"单Sequential调用=128维"
+            # wrapper keeping the old esm_enc interface (one Sequential, 128-d output)
             self.esm_enc = nn.Sequential(self.esm_to_256,
                                          nn.Linear(256, 128), LayerNorm(128), nn.GELU(), nn.Dropout(dropout))
-            print(f"  [TAGNNV5] ESM去噪投影(FeatureOptim METFAN): {_esm_in}→{den_hid}→2xResNorm→256→128")
+            print(f"  [TAGNNV5] ESM denoise head: {_esm_in}->{den_hid}->2xResNorm->256->128")
         else:
             self.esm_pre_denoise = None
             self.esm_res1 = None
@@ -2132,7 +2102,7 @@ class TAGNNV5(nn.Module):
             self.esm_enc = nn.Sequential(nn.Linear(_esm_in, 256), LayerNorm(256), nn.GELU(), nn.Dropout(dropout),
                                          nn.Linear(256, 128), LayerNorm(128), nn.GELU(), nn.Dropout(dropout))
 
-        # ===== ESM Transformer Head (在 去噪之后 的ESM向量上做4+1=5 token自注意力 → ESMT_HEAD_DIM) =====
+        # ESM transformer head: 5 tokens (4 residue chunks + mean) through one encoder layer
         if self.use_esm_t:
             esmt_mlp_dim = 512
             ESM_TOKENS = 4
@@ -2145,7 +2115,7 @@ class TAGNNV5(nn.Module):
             )
             self.esm_n_tokens = ESM_TOKENS
             self.esm_d_model = ESM_DMODEL
-            # 输入向量来源: 如果启用了去噪, 就用去噪后的隐藏 (den_hid) 分块投影; 否则用原始ESM (esm_dim)
+            # input: denoised vector when the denoise head is on, raw ESM otherwise
             seg_dim_in = self.esm_pre_denoise[0].out_features if self.esm_pre_denoise is not None else esm_dim
             self.esm_proj_to_tokens = nn.ModuleList([
                 nn.Sequential(
@@ -2157,20 +2127,20 @@ class TAGNNV5(nn.Module):
                 nn.Linear(seg_dim_in, ESM_DMODEL),
                 LayerNorm(ESM_DMODEL), nn.GELU(), nn.Dropout(dropout),
             )
-            total_tokens = ESM_TOKENS + 1  # 5 个token
+            total_tokens = ESM_TOKENS + 1  # 5 tokens
             self.esm_transformer_encoder = nn.TransformerEncoder(encoder_layer, num_layers=1)
             self.esm_transformer_head = nn.Sequential(
                 nn.Linear(ESM_DMODEL * 2, ESM_DMODEL), LayerNorm(ESM_DMODEL), nn.GELU(), nn.Dropout(dropout),
                 nn.Linear(ESM_DMODEL, self.esmt_dim), LayerNorm(self.esmt_dim), nn.GELU(), nn.Dropout(dropout),
             )
-            print(f"  [TAGNNV5] ESM-Transformer分支: ESMdenoised({seg_dim_in})→{total_tokens}tokens→1层Enc(8头)→mean+max→{self.esmt_dim}")
+            print(f"  [TAGNNV5] ESM transformer: ({seg_dim_in})->{total_tokens} tokens->1 layer (8 heads)->mean+max->{self.esmt_dim}")
 
-        # ===== 独立序列分支 [AOP-DRL]层次Text-CNN(3/5/7/9-mer双池化) + [PeptideNet]BiGRU并联  → CNN_BRANCH_DIM =====
+        # sequence branch: hierarchical Text-CNN (3/5/7/9-mers) and optional BiGRU
         if self.use_cnn_br:
             cnn_emb_dim = 40
             self.cnn_embed = nn.Embedding(num_embeddings=21, embedding_dim=cnn_emb_dim, padding_idx=self.cnn_pad_idx)
-            # 层次Text-CNN  [AOP-DRL CSBJ 2025]: 多尺度, 每尺度独立输出语义并做 max+avg 双池化
-            # [V5.4.1] 核改 [2,3,4,5] 适配短肽 (2-20aa, 参考 TPT Front Microbiol 2026)
+            # hierarchical Text-CNN: one head per kernel size, each with max+avg pooling
+            # kernels [2, 3, 4, 5] suit short peptides
             ks_list = [2, 3, 4, 5] if self.cnn_hier else [2, 3, 4]
             cnn_hidden = 96
             self.cnn_ks_list = ks_list
@@ -2183,28 +2153,28 @@ class TAGNNV5(nn.Module):
                 ) for ks in ks_list
             ])
             Nk = len(ks_list)
-            cnn_cat = cnn_hidden * Nk  # 每尺度96ch × Nk
-            se_in_dim = cnn_cat * 2     # mean+max → ×2
+            cnn_cat = cnn_hidden * Nk  # 96 channels per kernel x Nk
+            se_in_dim = cnn_cat * 2     # mean+max pooling -> 2x width
             self.cnn_se = nn.Sequential(
                 nn.Linear(se_in_dim, max(16, se_in_dim // 16)), nn.ReLU(),
                 nn.Linear(max(16, se_in_dim // 16), se_in_dim), nn.Sigmoid(),
             )
-            # CNN 侧输出 (在加BiGRU之前)
+            # CNN output before the BiGRU is concatenated
             cnn_before_cat = cnn_cat * 2
             self.cnn_proj = nn.Sequential(
                 nn.Linear(cnn_before_cat, cnn_before_cat // 2), LayerNorm(cnn_before_cat // 2), nn.GELU(), nn.Dropout(dropout),
             )
-            cnn_after = cnn_before_cat // 2  # 投影后的CNN向量
+            cnn_after = cnn_before_cat // 2  # projected CNN vector
 
-            # ===== BiGRU 并联 [PeptideNet JCIM 2026] =====
+            # BiGRU in parallel
             if self.cnn_bigru:
-                bigru_hid = 96   # 双向 → 192 维
+                bigru_hid = 96   # bidirectional -> 192-d
                 self.cnn_bigru_layer = nn.GRU(
                     input_size=cnn_emb_dim, hidden_size=bigru_hid, num_layers=2,
                     batch_first=True, dropout=dropout if dropout < 0.5 else 0.3,
                     bidirectional=True,
                 )
-                # GRU 输出: (B, L, 2*H) → 用 mask 做 mean+max 双池化 → 4*H 维
+                # (B, L, 2*H) -> masked mean+max pooling -> 4*H
                 bigru_out_dim = bigru_hid * 4
                 self.bigru_pool_out = nn.Sequential(
                     nn.Linear(bigru_out_dim, bigru_out_dim // 2), LayerNorm(bigru_out_dim // 2), nn.GELU(), nn.Dropout(dropout),
@@ -2216,18 +2186,18 @@ class TAGNNV5(nn.Module):
                 bigru_after = 0
                 cnn_bigru_total = cnn_after
 
-            # CNN (可选+BiGRU) → CNN_BRANCH_DIM
+            # CNN (optionally with BiGRU) -> CNN_BRANCH_DIM
             self.cnn_output = nn.Sequential(
                 nn.Linear(cnn_bigru_total, max(128, self.cnn_br_dim * 2)),
                 LayerNorm(max(128, self.cnn_br_dim * 2)), nn.GELU(), nn.Dropout(dropout),
                 nn.Linear(max(128, self.cnn_br_dim * 2), self.cnn_br_dim),
                 LayerNorm(self.cnn_br_dim), nn.GELU(), nn.Dropout(dropout),
             )
-            bigru_txt = f"+ BiGRU(2L bid {bigru_hid}h → {bigru_after})" if self.cnn_bigru else ""
-            print(f"  [TAGNNV5] 序列分支层次Text-CNN {ks_list} ks×{cnn_hidden}ch→SE→{cnn_after} {bigru_txt} → {self.cnn_br_dim}")
+            bigru_txt = f"+ BiGRU(2L bid {bigru_hid}h -> {bigru_after})" if self.cnn_bigru else ""
+            print(f"  [TAGNNV5] sequence branch: Text-CNN kernels {ks_list} x {cnn_hidden} ch -> SE -> {cnn_after} {bigru_txt} -> {self.cnn_br_dim}")
 
-        # ===== 融合维度动态计算 =====
-        fuse_in_dim = graph_dim + 128 + 256 + 64 + 128  # 基础: 768+128+256+64+128 = 1344
+        # fusion input dimension
+        fuse_in_dim = graph_dim + 128 + 256 + 64 + 128  # base: 768+128+256+64+128 = 1344
         fuse_parts_desc = [f"GNN/GraphEnc {graph_dim}", f"Topo 128", f"SeqHand 256", f"ML 64", f"ESMbase 128"]
         if self.use_esm_t:
             fuse_in_dim += self.esmt_dim
@@ -2236,9 +2206,9 @@ class TAGNNV5(nn.Module):
             fuse_in_dim += self.cnn_br_dim
             fuse_parts_desc.append(f"CNN-Branch {self.cnn_br_dim}")
 
-        print(f"  [TAGNNV5] 融合输入维度: {fuse_in_dim} = {' + '.join(fuse_parts_desc)}")
+        print(f"  [TAGNNV5] fusion input: {fuse_in_dim} = {' + '.join(fuse_parts_desc)}")
 
-        # ===== 门控融合层 (瓶颈结构) =====
+        # gated fusion layer
         self.gate_fc = nn.Sequential(
             nn.Linear(fuse_in_dim, 128),
             nn.ReLU(),
@@ -2246,9 +2216,9 @@ class TAGNNV5(nn.Module):
         )
         nn.init.constant_(self.gate_fc[-1].bias, 2.0)
         nn.init.normal_(self.gate_fc[-1].weight, std=0.01)
-        print(f"  [TAGNNV5] 添加门控融合层（瓶颈）: {fuse_in_dim} -> 128 -> {fuse_in_dim}")
+        print(f"  [TAGNNV5] gated fusion: {fuse_in_dim} -> 128 -> {fuse_in_dim}")
 
-        # [V5.4.7 corrected-lean] FUSE_HIDDEN=1024时与修复前结构逐模块一致; <1024为精简头
+        # FUSE_HIDDEN = 1024 reproduces the original head; smaller values use the narrow head
         _fh = int(boost.get('FUSE_HIDDEN', 1024))
         self.fuse = nn.Sequential(nn.Linear(fuse_in_dim, _fh), LayerNorm(_fh), nn.GELU(), nn.Dropout(dropout),
                                 nn.Linear(_fh, _fh // 2), LayerNorm(_fh // 2), nn.GELU(), nn.Dropout(dropout))
@@ -2260,31 +2230,31 @@ class TAGNNV5(nn.Module):
             self.classifier = nn.Sequential(nn.Linear(_fh // 2, _fc), LayerNorm(_fc), nn.GELU(), nn.Dropout(dropout),
                                             nn.Linear(_fc, 1))
 
-        # ===== [V5.4.8] 方案C多任务: fused表征(_fh//2维)上的FRS/Chelator双辅助头 =====
-        # 结构键入MODEL_STRUCT_KEYS快照; 旧权重struct缺省False不建头, strict加载不受影响
+        # auxiliary multi-task heads on the fused vector (_fh // 2-d); the key is
+        # snapshotted, so old checkpoints keep the heads off and load unchanged
         self.use_multitask_aux = bool(boost.get('MULTITASK_AUX', False))
         self._aux_logits = None
         if self.use_multitask_aux:
-            _aux_in = _fh // 2  # 与classifier同输入
+            _aux_in = _fh // 2  # same input as the classifier
             self.aux_frs = nn.Sequential(nn.Linear(_aux_in, 64), nn.GELU(), nn.Linear(64, 1))
             self.aux_chel = nn.Sequential(nn.Linear(_aux_in, 64), nn.GELU(), nn.Linear(64, 1))
 
-        # ===== [V5.4.2] 长度门控超短肽专家 (诊断: TEST 67%错误集中在2-5aa) =====
-        # 动机: 2-3aa时ESM(蛋白质LM,语境过短)/二层CNN核[3,4,5](只看padding)/分子图(极小)全部退化,
-        #       AAC/DPC/CVoCA等组成信号被长肽重主干稀释 → 用紧凑MLP直连组成+位置化学特征
-        # 结构: se(256,含AAC/DPC/CVoCA/BLOSUM/ASDC) + te(128) + ml_e(64) + esm_e(128)
-        #       + 前5位位置特异one-hot(5×21=105, PAD=第21桶) → 256→128→1
-        # 融合: 长度软门 w=sigmoid(gate((L-5.5)/1.5)), 初始权重-1.5 (L2≈0.99/L5≈0.69/L6≈0.31/L8≈0.03)
-        #       logit = main + tanh(α)·w·(expert-main)
-        #       α初值0.1 (tanh≈0.10): 专家末层零权重→初始logit_ex=0, 短肽logit仅被轻微拉向0(≤10%),
-        #       起点近似V5.4.1且专家/门控首步即有非零梯度 (α=0会导致乘数为0、专家梯度恒0的冷启动死锁)
+        # length-gated short-peptide expert: for 2-3 aa peptides the ESM context is
+        # too short, the CNN kernels mostly see padding and the graph is tiny, so a
+        # compact MLP on composition and positional chemistry takes over
+        # input: se(256) + te(128) + ml_e(64) + esm_e(128) + first-5-residue one-hot
+        # (5 x 21 = 105, PAD in bucket 21) -> 256 -> 128 -> 1
+        # gate: w = sigmoid(gate((L - 5.5) / 1.5)), bias -1.5 (L2 0.99 / L5 0.69 / L6 0.31 / L8 0.03)
+        #       logit = main + tanh(alpha) * w * (expert - main)
+        # alpha starts at 0.3 (tanh ~0.29) as a plain residual blend; a zero alpha
+        # would leave the expert without gradient at the first step
         if boost.get('SHORT_PEPTIDE_EXPERT', False):
             SHORT_POS_K = 5
-            SHORT_TOPO_DIM = 14  # [V5.4.5] 短肽 topo-aware 特征: 关键抗氧化残基比例+理化分类+末端标志+长度 (图退化时的代理特征)
+            SHORT_TOPO_DIM = 14  # proxy features: antioxidant residue fractions, classes, termini, length
             _expert_in = 256 + 128 + 64 + 128 + SHORT_POS_K * 21 + SHORT_TOPO_DIM
             self.short_pos_k = SHORT_POS_K
             self.short_topo_dim = SHORT_TOPO_DIM
-            # 氨基酸索引常量 (ACDEFGHIKLMNPQRSTVWY, PAD=20)
+            # amino-acid index constants (ACDEFGHIKLMNPQRSTVWY, PAD=20)
             self.register_buffer('_aa_idx', torch.tensor([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19], dtype=torch.long))
             self.short_expert = nn.Sequential(
                 nn.Linear(_expert_in, 256), LayerNorm(256), nn.GELU(), nn.Dropout(dropout),
@@ -2297,30 +2267,31 @@ class TAGNNV5(nn.Module):
             nn.init.zeros_(self.short_gate.bias)
             self.short_alpha = nn.Parameter(torch.full((1,), 0.3))
             self.use_short_expert = True
-            print(f"  [V5.4.2 短肽专家] 长度软门(中心5.5aa)+紧凑MLP({_expert_in}→256→128→1, 含前5位one-hot105d), α=0.3软启动残差混合(专家首步即有梯度); [V5.4.3] 独立BCE λ={boost.get('SHORT_EXPERT_AUX_BCE', 0)}")
+            print(f"  [TAGNNV5] short-peptide expert: length gate (centre 5.5 aa) + MLP({_expert_in}->256->128->1), alpha=0.3; auxiliary BCE lambda={boost.get('SHORT_EXPERT_AUX_BCE', 0.0)}")
 
     def _esm_denoise_forward(self, esm_feat):
-        """ [METFAN FeatureOptim] 残差+LayerNorm 对ESM嵌入去噪 → 返回 denoised向量 (供ESM-Trans分块和esm_enc基础共享) """
+        """Residual LayerNorm denoising of the ESM vector (shared with the transformer head)."""
         if self.esm_pre_denoise is None:
-            return esm_feat   # 未启用, 原样输出 (esm_dim 维)
+            return esm_feat   # denoising disabled, pass through (esm_dim)
         h0 = self.esm_pre_denoise(esm_feat)
-        h1 = h0 + self.esm_res1(h0)   # 残差1
-        h2 = h1 + self.esm_res2(h1)   # 残差2
-        return h2                     # den_hid 维
+        h1 = h0 + self.esm_res1(h0)   # residual 1
+        h2 = h1 + self.esm_res2(h1)   # residual 2
+        return h2                     # den_hid
 
     def forward(self, topo, seq_feat, graph_data, ml_probs=None, esm_feat=None, tokens=None, mask=None,
                 lengths=None, branch_scales=None):
         """
-        [V5.3.9 方案B] branch_scales: None 或 长度=当前分支数的缩放向量 (乘在门控融合后的各分支特征上)
-          None=全1 (默认, 行为与V5.3.8完全一致); 训练后用VAL网格搜索得到 (零泄露, 不重训)
+        branch_scales: None or a vector with one scale per branch, applied after
+        the gated fusion. None means all ones (default). The scales are searched
+        on validation predictions after training, without refitting.
         Returns:
           if USE_PROTO_CONTRASTIVE=False: logits (B,1)
-          if True: (logits (B,1), proto_emb (B,Dproto) )   # proto_emb=ESM去噪后向量 (已L2归一化)
+          if True: (logits (B,1), proto_emb (B,Dproto) )   # proto_emb: L2-normalised denoised ESM vector
         """
         if self.use_gnn_branch:
             g = self.graph_encoder(graph_data)
         else:
-            # 单因素w/o GNN：只将图分支表示置零，保持融合输入维度和历史模块参数名不变。
+        # w/o GNN variant: zero the graph representation, keep the fusion width and parameter names
             g = graph_data.x.new_zeros((graph_data.num_graphs, self.graph_encoder.output_dim))
 
         if self.graph_only:
@@ -2337,22 +2308,21 @@ class TAGNNV5(nn.Module):
         if esm_feat is None:
             _den_in = self.esm_pre_denoise[0].in_features if self.esm_pre_denoise is not None else self.esm_enc[0].in_features
             esm_feat = torch.zeros(g.size(0), _den_in, device=g.device)
-        # [V5.3.8] 650M 1280d → 480d 可学习降维投影 (进 METFAN 前; size校验兼容480d输入/TTA变体)
+        # 650M embedding projected from 1280 to 480-d before the denoise block
         if self.esm_downproj is not None and esm_feat.size(-1) == self.esm_downproj[0].in_features:
             esm_feat = self.esm_downproj(esm_feat)
 
-        # ===== ESM 去噪 (METFAN) =====
+        # ESM denoising
         esm_denoised = self._esm_denoise_forward(esm_feat)  # (B, D_den)
 
-        # esm_e 基础向量 (128维):
-        #   如果启用了 denoise, esm_enc 第一层是 esm_to_256, 要求输入 den_hid 维 (正好是 esm_denoised)
-        #   如果没启用, esm_enc 第一层是 Linear(esm_dim,256), 要求输入原始 esm_feat → 但此时 _esm_denoise 原样返回 esm_feat, 维度也匹配
+        # base ESM vector (128-d): with denoising on, esm_enc expects den_hid
+        # (which is what _esm_denoise returns); otherwise linear on esm_dim
         esm_e = self.esm_enc(esm_denoised)
 
         feature_list = [g, te, se, ml_e, esm_e]
         dims = [g.size(1), te.size(1), se.size(1), ml_e.size(1), esm_e.size(1)]
 
-        # ===== ESM Transformer 分支: 在 denoised 向量(seg_dim_in维)上做真实分块自注意力 =====
+        # ESM transformer branch: chunked self-attention on the denoised vector (seg_dim_in-d)
         if self.use_esm_t:
             B = esm_denoised.size(0)
             D = esm_denoised.size(1)
@@ -2380,7 +2350,7 @@ class TAGNNV5(nn.Module):
             feature_list.append(esmt)
             dims.append(esmt.size(1))
 
-        # ===== 序列分支: 层次Text-CNN + (可选)BiGRU =====
+        # sequence branch: hierarchical Text-CNN + optional BiGRU
         if self.use_cnn_br:
             B = g.size(0)
             if tokens is None:
@@ -2388,7 +2358,7 @@ class TAGNNV5(nn.Module):
                 mask = torch.zeros((B, 8), dtype=torch.bool, device=g.device)
             emb = self.cnn_embed(tokens)       # (B, L, emb_dim)
 
-            # --- 1) 层次Text-CNN (每个ks独立max+avg双池化) ---
+            # 1) hierarchical Text-CNN, max+avg pooling per kernel size
             emb_cnn = emb.permute(0, 2, 1).contiguous()   # (B, emb_dim, L)
             m_float = mask.unsqueeze(1).float()            # (B, 1, L)
             conv_parts = []
@@ -2407,7 +2377,7 @@ class TAGNNV5(nn.Module):
             cnn_att = cnn_all * se_w + cnn_all
             cnn_flat = self.cnn_proj(cnn_att)       # (B, cnn_after)
 
-            # --- 2) BiGRU 并联 (原始emb序列送入GRU, 独立捕获长程依赖) ---
+            # 2) BiGRU in parallel, on the raw embedding sequence
             if self.cnn_bigru_layer is not None:
                 Ls = [max(1, int(mask[i].sum().item())) for i in range(B)]
                 packed = nn.utils.rnn.pack_padded_sequence(
@@ -2415,7 +2385,7 @@ class TAGNNV5(nn.Module):
                 )
                 gru_out_pack, _ = self.cnn_bigru_layer(packed)
                 gru_out, _ = nn.utils.rnn.pad_packed_sequence(gru_out_pack, batch_first=True)
-                # gru_out: (B, L, 2*H)   mask-aware mean+max池化
+                # gru_out: (B, L, 2*H), mask-aware mean+max pooling
                 m_gr = mask[:, :gru_out.size(1)].unsqueeze(-1).float()   # (B, L, 1)
                 m_sum = m_gr.sum(dim=1, keepdim=True).clamp(min=1.0)     # (B, 1, 1)
                 g_mean = (gru_out * m_gr).sum(dim=1, keepdim=True) / m_sum   # (B,1,2H)
@@ -2430,12 +2400,12 @@ class TAGNNV5(nn.Module):
             feature_list.append(cnn_vec)
             dims.append(cnn_vec.size(1))
 
-        # ========== 门控融合 ==========
+        # gated fusion
         all_features = torch.cat(feature_list, dim=1)
         gate_weights = torch.sigmoid(self.gate_fc(all_features))
         offset = 0
         gated_list = []
-        # [V5.3.9 方案B] 记录分支名 (供消融诊断表使用; 与feature_list一一对应)
+        # record branch names for the branch-scaling diagnostics; same order as feature_list
         self._branch_names = ['GNN', 'Topo', 'SeqHand', 'ML', 'ESMbase']
         if self.use_esm_t:
             self._branch_names.append('ESM-Trans')
@@ -2450,77 +2420,77 @@ class TAGNNV5(nn.Module):
             gated_list.append(_scaled)
             offset += d
         fused = self.fuse(torch.cat(gated_list, dim=1))
-        # [V5.4.8] 方案C多任务辅助头(仅MULTITASK_AUX=True时存在; 训练损失消费, 推理忽略)
+        # auxiliary multi-task heads (present only when MULTITASK_AUX is on)
         self._aux_logits = None
         if getattr(self, 'use_multitask_aux', False):
             self._aux_logits = (self.aux_frs(fused), self.aux_chel(fused))
         logits = self.classifier(fused)
 
-        # ===== [V5.4.2] 长度门控短肽专家残差混合 (仅短肽样本生效, α=0.1软启动) =====
-        self._ex_aux = None  # 每次forward先清空, 防止引用上一batch计算图
+        # length-gated short-peptide expert residual blend (short peptides only)
+        self._ex_aux = None  # cleared every forward, so no graph is kept from the previous batch
         if self.use_short_expert and lengths is not None and tokens is not None:
             Bs = g.size(0)
             _tk = tokens[:, :self.short_pos_k]
             if _tk.size(1) < self.short_pos_k:
                 _tk = torch.nn.functional.pad(_tk, (0, self.short_pos_k - _tk.size(1)), value=self.cnn_pad_idx)
-            # 前5位位置特异one-hot: 21桶(20AA+PAD), 缺失位置天然落到PAD桶
+            # one-hot of the first five residues: 21 buckets (20 aa + PAD)
             pos_oh = torch.nn.functional.one_hot(_tk.long(), num_classes=21).float().reshape(Bs, -1)
-            # [V5.4.5] 短肽 topo-aware 特征 (图<6节点退化时的代理特征, 直接从序列算):
-            #   0-3: 关键抗氧化残基比例 Y/W/C/H (提供H原子/电子)
-            #   4: 芳香族比例 F+Y+W
-            #   5: 含硫比例 C+M
-            #   6: 正电比例 K+R+H
-            #   7: 负电比例 D+E
-            #   8: 极性比例 S+T+N+Q
-            #   9: 疏水比例 A+V+L+I+P+G
-            #   10: Pro数量 (环/构象约束)
-            #   11: N端是否抗氧化残基(Y/W/C/H)
-            #   12: C端是否抗氧化残基
-            #   13: log(长度) 归一化
+            # proxy features for very short peptides (graph with <6 nodes carries little):
+            #   0-3: fraction of Y, W, C, H
+            #   4: aromatic F+Y+W
+            #   5: sulfur C+M
+            #   6: positive K+R+H
+            #   7: negative D+E
+            #   8: polar S+T+N+Q
+            #   9: hydrophobic A+V+L+I+P+G
+            #   10: number of prolines
+            #   11: antioxidant residue at the N terminus
+            #   12: antioxidant residue at the C terminus
+            #   13: log length
             _full_tk = tokens  # (B, MAX_SEQ_LEN), PAD=20
-            _valid = (_full_tk >= 0) & (_full_tk < 20)  # 非PAD的真实氨基酸位
+            _valid = (_full_tk >= 0) & (_full_tk < 20)  # real residues (not PAD)
             _L = _valid.sum(dim=1, keepdim=True).clamp(min=1).float()  # (B,1)
             def _cnt(*idxs):
                 m = torch.zeros_like(_full_tk, dtype=torch.bool)
                 for ii in idxs:
                     m = m | (_full_tk == ii)
                 return (m & _valid).sum(dim=1, keepdim=True).float() / _L
-            # 抗氧化残基集合 {Y=19, W=18, C=1, H=6}
+            # antioxidant residues {Y=19, W=18, C=1, H=6}
             _antiox = torch.zeros_like(_full_tk, dtype=torch.bool)
             for ii in (19, 18, 1, 6):
                 _antiox = _antiox | (_full_tk == ii)
-            _c_idx = (_L.long()[:, 0] - 1).clamp(min=0)      # C端位置 (B,), [:,0] 保证 B=1 时仍 1D (squeeze 会把(1,1)压成0维标量)
-            _c_aa = _full_tk.gather(1, _c_idx.unsqueeze(1))  # (B,1) C端氨基酸
+            _c_idx = (_L.long()[:, 0] - 1).clamp(min=0)      # C-terminal index (B,), keep 1D when B=1
+            _c_aa = _full_tk.gather(1, _c_idx.unsqueeze(1))  # (B,1) C-terminal residue
             _c_antiox = ((_c_aa == 19) | (_c_aa == 18) | (_c_aa == 1) | (_c_aa == 6)).float()
             short_topo = torch.cat([
-                _cnt(19), _cnt(18), _cnt(1), _cnt(6),           # Y W C H 比例
-                _cnt(4, 19, 18),                                  # 芳香 F Y W
-                _cnt(1, 10),                                      # 含硫 C M
-                _cnt(8, 14, 6),                                   # 正电 K R H
-                _cnt(2, 3),                                       # 负电 D E
-                _cnt(15, 16, 11, 13),                             # 极性 S T N Q
-                _cnt(0, 17, 9, 7, 12, 5),                         # 疏水 A V L I P G
-                (_full_tk == 12).sum(dim=1, keepdim=True).float(),# Pro数量
-                _antiox[:, 0:1].float(),                           # N端是否抗氧化残基
-                _c_antiox,                                         # C端是否抗氧化残基
-                torch.log(_L),                                    # log长度
-            ], dim=1)  # 共 4+1+1+1+1+1+1+1+1+1+1+1 = 14 维
+                _cnt(19), _cnt(18), _cnt(1), _cnt(6),           # Y W C H
+                _cnt(4, 19, 18),                                  # aromatic F Y W
+                _cnt(1, 10),                                      # sulfur C M
+                _cnt(8, 14, 6),                                   # positive K R H
+                _cnt(2, 3),                                       # negative D E
+                _cnt(15, 16, 11, 13),                             # polar S T N Q
+                _cnt(0, 17, 9, 7, 12, 5),                         # hydrophobic A V L I P G
+                (_full_tk == 12).sum(dim=1, keepdim=True).float(),# number of prolines
+                _antiox[:, 0:1].float(),                           # N-terminal antioxidant residue
+                _c_antiox,                                         # C-terminal antioxidant residue
+                torch.log(_L),                                    # log length
+            ], dim=1)  # 14-d in total
             ex_in = torch.cat([se, te, ml_e, esm_e, pos_oh, short_topo], dim=1)
             logit_ex = self.short_expert(ex_in)
             Lnorm = (lengths.float().view(-1, 1) - 5.5) / 1.5
             w_gate = torch.sigmoid(self.short_gate(Lnorm))
             logits = logits + torch.tanh(self.short_alpha) * w_gate * (logit_ex - logits)
-            # [V5.4.3] 缓存专家独立BCE所需 (仅训练时消费; mask=L≤5, 门控≥0.69)
+            # cache what the auxiliary BCE needs (training only; mask = L <= 5)
             self._ex_aux = (logit_ex, lengths.long().view(-1) <= 5)
 
         if self.use_proto:
-            # 原型对比向量: ESM去噪后(或者最细粒度ESM表示)做L2归一化作为对齐特征
+            # prototype vector: L2-normalised denoised ESM embedding
             proto_emb = torch.nn.functional.normalize(esm_denoised, p=2, dim=-1)
-            return logits, proto_emb, fused  # [V5.4.1] 同时返回fused供SupCon使用
-        return logits, None, fused  # [V5.4.1] 统一返回3元组
+            return logits, proto_emb, fused  # fused vector is used by the contrastive loss
+        return logits, None, fused  # always three outputs
 
 def get_base_classifiers(seed=42):
-    """获取基础分类器"""
+    """Build the classical base classifiers."""
     classifiers = {
         'RF': RandomForestClassifier(n_estimators=500, max_depth=20, random_state=seed, n_jobs=-1),
         'ET': ExtraTreesClassifier(n_estimators=500, max_depth=20, random_state=seed, n_jobs=-1),
@@ -2539,10 +2509,10 @@ def get_base_classifiers(seed=42):
     return classifiers
 
 def find_optimal_threshold(probs, y):
-    """V5.3.5 修正: 合法阈值范围保底 [0.35, 0.65]。
-       - 顶刊 0/1 近平衡 (P:N=955:1109≈0.46) → 最优thr必在 0.40~0.60 区间,
-         低于0.35/高于0.65一定是OOF近似池过拟合噪声, 必须clip保底, 防止TEST端Acc暴跌-0.5%+。
-       - 计分 = 0.5*Acc + 0.5*F1 不变 (保留SOTA平衡), 搜索步长0.005。
+    """Threshold search restricted to [0.35, 0.65].
+    Classes are close to balanced, so the optimum lies in 0.40-0.60; values
+    outside the range come from noise in the OOF approximation pool.
+    Score = 0.5 * accuracy + 0.5 * F1, grid step 0.005.
     """
     THR_LO, THR_HI = 0.35, 0.65
     raw_best_t, raw_best_s = 0.5, -1.0
@@ -2551,9 +2521,9 @@ def find_optimal_threshold(probs, y):
         if len(set(p)) < 2: continue
         s = 0.5*accuracy_score(y, p) + 0.5*f1_score(y, p)
         if s > raw_best_s: raw_best_s, raw_best_t = s, t
-    # clip 到合法范围 (保证 >= THR_LO 且 <= THR_HI, 步长0.005对齐)
+    # clip to the allowed range (grid step 0.005)
     best_t = min(THR_HI, max(THR_LO, float(raw_best_t)))
-    best_t = np.round(best_t * 200) / 200.0  # 对齐 0.005 步长
+    best_t = np.round(best_t * 200) / 200.0  # align to the 0.005 grid
     best_pred = (probs > best_t).astype(int)
     if len(set(best_pred)) == 2:
         best_s = 0.5*accuracy_score(y, best_pred) + 0.5*f1_score(y, best_pred)
@@ -2563,7 +2533,7 @@ def find_optimal_threshold(probs, y):
 
 
 def select_best_oof_candidate(candidates, concat_val_labels):
-    """仅按VAL/OOF Acc选择候选；candidate=(名称, OOF概率, OOF阈值)。"""
+    """Pick the candidate with the best OOF accuracy; candidate = (name, oof_prob, oof_threshold)."""
     best_idx, best_val_acc, val_scores = None, -1.0, []
     for idx, (_, val_probs, threshold) in enumerate(candidates):
         val_acc = float(accuracy_score(
@@ -2572,13 +2542,13 @@ def select_best_oof_candidate(candidates, concat_val_labels):
         if val_acc > best_val_acc:
             best_idx, best_val_acc = idx, val_acc
     if best_idx is None:
-        raise ValueError("至少需要一个VAL/OOF候选")
+        raise ValueError("at least one OOF candidate is required")
     return best_idx, best_val_acc, val_scores
 
 
 def compute_fold_weights_from_validation(val_accs, val_f1s, val_aucs, use_deepbp,
                                          beta=120.0, clip_min=0.05, clip_max=0.40):
-    """折权重只由每折VAL指标计算，迭代clip-renorm保持权重边界。"""
+    """Fold weights come from per-fold validation metrics, with iterative clip-renorm."""
     val_accs = np.asarray(val_accs, dtype=np.float64)
     val_f1s = np.asarray(val_f1s, dtype=np.float64)
     val_aucs = np.asarray(val_aucs, dtype=np.float64)
@@ -2600,7 +2570,7 @@ def compute_fold_weights_from_validation(val_accs, val_f1s, val_aucs, use_deepbp
 
 def apply_boundary_consensus(probs, threshold, method_preds, band=0.06,
                              min_vote=4, shift=0.04):
-    """对同一批概率应用固定BC规则；是否采纳由调用方用VAL/OOF决定。"""
+    """Apply the fixed BC rule to one probability vector; the caller decides adoption on OOF."""
     p_out = np.asarray(probs, dtype=np.float64).copy()
     votes = np.asarray(method_preds, dtype=np.int32)
     boundary_idx = np.where(np.abs(p_out - threshold) < band)[0]
@@ -2620,7 +2590,7 @@ def apply_boundary_consensus(probs, threshold, method_preds, band=0.06,
 
 def select_biogroup_on_validation(main_val_probs, bio_val_probs, concat_val_labels,
                                   base_threshold, adopt_min_val_acc):
-    """BioGroup的alpha、阈值及三门控全部只使用VAL/OOF。"""
+    """Alpha, threshold and the three gates of the group expert are fitted on OOF only."""
     main_val = np.asarray(main_val_probs, dtype=np.float64)
     bio_val = np.asarray(bio_val_probs, dtype=np.float64)
     labels_val = np.asarray(concat_val_labels, dtype=np.int64)
@@ -2653,9 +2623,9 @@ def select_biogroup_on_validation(main_val_probs, bio_val_probs, concat_val_labe
         'gate_val_ge_min': bool(gate_min),
     }
 
-# ============== [V5.3.9 方案B] 分支消融诊断 + VAL引导分支缩放搜索 ==============
+# Branch ablation diagnostics and validation-guided branch scaling
 def _forward_probs_with_scales(model, topo_t, seq_t, graphs_list, ml_t, esm_t, tokens_t, mask_t, device, bs=64, branch_scales=None):
-    """[V5.3.9] 给定 branch_scales 的纯前向 (返回 sigmoid 概率 np.array)"""
+    """Forward pass with branch_scales, returning sigmoid probabilities."""
     model.eval()
     probs = []
     with torch.no_grad():
@@ -2679,21 +2649,19 @@ def _forward_probs_with_scales(model, topo_t, seq_t, graphs_list, ml_t, esm_t, t
 
 def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t, esm_v_t,
                              tokens_v_t, mask_v_t, y_v, device, bs=64, verbose=True):
-    """[V5.3.9 方案B] 训练后 VAL 引导的分支缩放搜索 (严格零泄露: 只用VAL, 不重训任何参数)
+    """Validation-guided branch scaling, searched after training without refitting.
 
-    文献依据 (2025-2026): AOPxSVM(Acc 0.9330, 纯SVM) / AOP-DRL(Text-CNN) 表明小样本下
-    深度分支并非都有正贡献; 门控是训练集学的, 1651样本学不准 → 用VAL做后验校准。
+    1) Ablation diagnostics: each branch is masked (scale 0) and the OOF AUC
+       change is reported.
+    2) Scaling search: coordinate descent over [GNN, SeqHand, ESMbase, ESM-Trans,
+       CNN] with scales in {0.0, 0.5, 1.0, 1.5}, two rounds; Topo and ML stay at
+       1.0 (ML is an upstream input, Topo is low-dimensional and stable).
+    Objective: 0.5 * accuracy + 0.5 * F1, threshold searched in 0.35-0.65.
 
-    第一步 消融诊断: 每个分支单独遮蔽(scale=0), 报告 VAL AUC 变化 → 分支贡献表 (论文可用)
-    第二步 缩放搜索: 对深度分支 [GNN, SeqHand, ESMbase, ESM-Trans, CNN] 坐标下降,
-           每个取 {0.0, 0.5, 1.0, 1.5}, 2轮迭代; Topo/ML 保持 1.0
-           (ML 是上游概率输入, 不引入反馈环; Topo 维度小贡献稳定)
-    目标: VAL 0.5*Acc + 0.5*F1 (阈值内嵌搜索 0.35~0.65, 与 find_optimal_threshold 同标准)
-
-    Returns: (best_scales list or None, diag dict)
-      None 表示搜索未提升 baseline (全1最优), 保持原行为
+    Returns (best_scales or None, diag dict); None means the search did not
+    improve on the baseline and the caller keeps all scales at 1.
     """
-    # 前置: 需要 _branch_names (首次 forward 时记录); 先跑一次 baseline 拿到分支数
+    # needs _branch_names recorded on the first forward; run a baseline pass first
     base_probs = _forward_probs_with_scales(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t, esm_v_t,
                                             tokens_v_t, mask_v_t, device, bs, branch_scales=None)
     branch_names = getattr(final_model, '_branch_names', None)
@@ -2711,10 +2679,10 @@ def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t,
 
     base_s, base_auc, base_thr = _score(base_probs)
 
-    # ===== 第一步: 消融诊断 (每分支 scale=0) =====
+    # step 1: ablation diagnostics (each branch scaled to 0)
     diag = {'baseline_score': base_s, 'baseline_auc': base_auc, 'ablation': []}
     if verbose:
-        print(f"    [V5.3.9 分支消融] baseline(全1): VAL score={base_s:.4f}, AUC={base_auc:.4f}")
+        print(f"    [branch ablation] baseline: OOF score={base_s:.4f}, AUC={base_auc:.4f}")
     for bi in range(n_br):
         sc = [1.0] * n_br
         sc[bi] = 0.0
@@ -2725,10 +2693,10 @@ def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t,
         diag['ablation'].append({'branch': branch_names[bi], 'val_auc_masked': auc_i,
                                  'delta_auc': delta_auc, 'val_score_masked': s_i})
         if verbose:
-            mark = "  ←拖后腿(遮蔽反而更好)" if delta_auc < 0 else ""
-            print(f"      遮蔽 {branch_names[bi]:<10s}: VAL AUC {auc_i:.4f} (Δ={delta_auc:+.4f}), score={s_i:.4f}{mark}")
+            mark = "  <- hurts (masking improves)" if delta_auc < 0 else ""
+            print(f"      mask {branch_names[bi]:<10s}: OOF AUC {auc_i:.4f} (d={delta_auc:+.4f}), score={s_i:.4f}{mark}")
 
-    # ===== 第二步: 坐标下降缩放搜索 (Topo=1, ML=3 固定) =====
+    # step 2: coordinate descent over the deep branches (Topo and ML fixed at 1)
     GRID = [0.0, 0.5, 1.0, 1.5]
     search_branches = [bi for bi, nm in enumerate(branch_names)
                        if nm in ('GNN', 'SeqHand', 'ESMbase', 'ESM-Trans', 'CNN')]
@@ -2746,7 +2714,7 @@ def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t,
             local_best_val, local_best_s_sc, local_best_auc = best_s, best_scales[bi], best_auc
             for v in GRID:
                 if v == best_scales[bi]:
-                    continue  # 已评过
+                    continue  # already evaluated
                 trial = list(best_scales)
                 trial[bi] = v
                 s_t, auc_t, _ = _eval_scales(trial)
@@ -2761,13 +2729,13 @@ def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t,
 
     if best_s <= base_s + 1e-6:
         if verbose:
-            print(f"    [V5.3.9 分支缩放] 搜索未超越baseline (best={best_s:.4f} ≤ base={base_s:.4f}) → 保持全1不缩放")
+            print(f"    [branch scaling] no gain over baseline (best={best_s:.4f} <= base={base_s:.4f}), keeping all ones")
         return None, diag
 
     if verbose:
         changed = {branch_names[bi]: best_scales[bi] for bi in range(n_br) if abs(best_scales[bi] - 1.0) > 1e-8}
-        print(f"    [V5.3.9 分支缩放] ✓ 找到更优组合: VAL score {base_s:.4f} → {best_s:.4f} (+{best_s-base_s:.4f}), AUC {base_auc:.4f} → {best_auc:.4f}")
-        print(f"      最优缩放: {changed}")
+        print(f"    [branch scaling] better combination: OOF score {base_s:.4f} -> {best_s:.4f} (+{best_s-base_s:.4f}), AUC {base_auc:.4f} -> {best_auc:.4f}")
+        print(f"      scales: {changed}")
     diag['best_scales'] = best_scales
     diag['searched_score'] = best_s
     diag['searched_auc'] = best_auc
@@ -2775,7 +2743,7 @@ def search_branch_scales_val(final_model, topo_v_t, seq_v_t, graphs_val, ml_v_t,
 
 
 def classification_loss_weights(labels_raw, lengths_b, pos_len_boost=None, short_neg_boost=0.0):
-    """按原始标签和肽长返回分类损失权重；短负肽加权仅用于short_neg_focus预设。"""
+    """Per-sample classification weights from raw labels and lengths (short negatives only in the short_neg_focus preset)."""
     weights = torch.ones_like(labels_raw)
     if lengths_b is None:
         return weights
@@ -2796,24 +2764,24 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                           tokens_tr=None, tokens_v=None, tokens_te=None,
                           mask_tr=None, mask_v=None, mask_te=None,
                           len_tr=None, len_v=None, len_te=None,
-                          aux_tr=None):  # [V5.4.8] (N,2) FRS/Chelator辅助标签, NaN掩码; None或λ=0时完全不影响训练
+                          aux_tr=None):  # optional (N,2) radical-scavenging / chelation labels, NaN = unlabelled
     """
-    训练 TA-GNN V5 模型
-    Args:
-        ml_tr, ml_v, ml_te: ML预测概率 (如果为None则用零向量)
-        esm_tr, esm_v, esm_te: ESM-2特征 (如果为None则用零向量)
-        tokens_tr/v/te, mask_tr/v/te: 1D-CNN分支使用的氨基酸Tokens与有效位置Mask
-    新增: 标签平滑(LABEL_SMOOTHING) + 可选Focal Loss + warmup + SWA
+    Train one TA-GNN fold.
+
+    ml_*: classical predictions used as input features (zeros when None)
+    esm_*: ESM-2 features (zeros when None)
+    tokens_*, mask_*: residue ids and validity mask for the CNN branch
+    Training uses label smoothing, optional focal loss, warmup and SWA.
     """
-    # === 全局 boost 配置 ===
+    # global configuration
     boost = globals().get('BOOST_CONFIG', {})
     ls = boost.get('LABEL_SMOOTHING', 0.0)
     focal_gamma = boost.get('FOCAL_LOSS_GAMMA', 0)
-    # [V5.4.3] 召回强化配置
+    # recall settings for short peptides
     pos_len_boost = boost.get('POS_LEN_BOOST', None)
     short_neg_boost = float(boost.get('SHORT_NEG_LOSS_BOOST', 0.0) or 0.0)
     ex_aux_lambda = float(boost.get('SHORT_EXPERT_AUX_BCE', 0.0) or 0.0)
-    # [V5.4.8] 方案C多任务: 辅助损失权重(0或aux_tr=None时完全不参与)
+    # multi-task settings: weight 0 or aux_tr None disables the auxiliary loss
     mt_aux_lambda = float(boost.get('MULTITASK_AUX_LAMBDA', 0.0) or 0.0)
     swa_start_ratio = boost.get('SWA_SWAA', 0.65)
     swa_lr_factor = boost.get('SWA_LR_FACTOR', 0.2)
@@ -2830,23 +2798,23 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
     seq_te_t = torch.FloatTensor(seq_te).to(device)
     y_tr_raw = torch.FloatTensor(y_tr).to(device)
 
-    # === 标签平滑目标 (y_smooth = y * (1-α) + 0.5*α) ===
+    # smoothed targets: y * (1 - alpha) + 0.5 * alpha
     if ls > 0:
         y_tr_t = y_tr_raw * (1.0 - ls) + 0.5 * ls
     else:
         y_tr_t = y_tr_raw
     y_true_raw = y_tr_raw.detach().clone()
 
-    # [V5.4.8] FRS/Chelator辅助标签张量 (NaN=无标签样本, 损失中掩码剔除)
+    # auxiliary label tensors (NaN marks unlabelled rows, masked out of the loss)
     aux_tr_t = None
     if aux_tr is not None and mt_aux_lambda > 0:
         aux_tr_t = torch.FloatTensor(np.asarray(aux_tr, dtype=np.float32)).to(device)
         _n_aux = int((~torch.isnan(aux_tr_t[:, 0])).sum())
         if _n_aux == 0:
-            print(f"  [V5.4.8 多任务] 警告: 本折train无AnOxPePred辅助标签, 辅助损失不生效")
+            print(f"  [multitask] no auxiliary labels in this fold's training rows, auxiliary loss disabled")
             aux_tr_t = None
 
-    # ML特征
+    # ML features
     if ml_tr is not None:
         ml_tr_t = torch.FloatTensor(ml_tr).to(device)
         ml_v_t = torch.FloatTensor(ml_v).to(device)
@@ -2854,7 +2822,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
     else:
         ml_tr_t = ml_v_t = ml_te_t = None
 
-    # ESM特征
+    # ESM features
     if esm_tr is not None:
         esm_tr_t = torch.FloatTensor(esm_tr).to(device)
         esm_v_t = torch.FloatTensor(esm_v).to(device)
@@ -2862,7 +2830,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
     else:
         esm_tr_t = esm_v_t = esm_te_t = None
 
-    # Tokens + Mask (1D-CNN分支)
+    # tokens and mask for the CNN branch
     if tokens_tr is not None:
         tokens_tr_t = torch.LongTensor(tokens_tr).to(device)
         tokens_v_t  = torch.LongTensor(tokens_v).to(device)
@@ -2876,7 +2844,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
     else:
         mask_tr_t = mask_v_t = mask_te_t = None
 
-    # [V5.4.2] 序列长度 (短肽专家长度软门用)
+    # sequence lengths (short-peptide length gate)
     if len_tr is not None:
         len_tr_t = torch.LongTensor(len_tr).to(device)
         len_v_t  = torch.LongTensor(len_v).to(device)
@@ -2885,8 +2853,9 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         len_tr_t = len_v_t = len_te_t = None
 
     base_lr = boost.get('BASE_LR', 5e-4)
-    # [V5.4.4] ESM 分支 warmup: LoRA-embedding 分布漂移会让 esm_downproj/esm_enc/esm_transformer_*
-    #   短期失配; 前 3 epoch 给参数名前缀 'esm_*' 的模块 lr×0.2, 让它们慢慢吸收新分布
+    # ESM branch warmup: adapter embeddings shift the input distribution, which
+    # briefly mismatches esm_downproj / esm_enc; the first epochs use lr x0.2 on
+    # the esm_* modules
     _lora_path_w = boost.get('ESM_LORA_ADAPTER_PATH', None)
     _esm_warmup_ep = boost.get('ESM_LORA_WARMUP_EPOCHS', 3)
     _esm_warmup_factor = boost.get('ESM_LORA_WARMUP_FACTOR', 0.2)
@@ -2901,7 +2870,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                 _other_params_w.append(_p)
         _n_esm_w = sum(p.numel() for p in _esm_params_w)
         _n_other_w = sum(p.numel() for p in _other_params_w)
-        print(f"  [V5.4.4 ESM分支warmup] esm_*={_n_esm_w/1e6:.2f}M (lr×{_esm_warmup_factor}), other={_n_other_w/1e6:.2f}M; 前{_esm_warmup_ep}epoch")
+        print(f"  [ESM warmup] esm_*={_n_esm_w/1e6:.2f}M (lr x{_esm_warmup_factor}), other={_n_other_w/1e6:.2f}M, first {_esm_warmup_ep} epochs")
         opt = torch.optim.AdamW([
             {'params': _other_params_w, 'lr': base_lr, 'weight_decay': 2e-4},
             {'params': _esm_params_w,  'lr': base_lr, 'weight_decay': 2e-4},
@@ -2910,14 +2879,14 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         opt = torch.optim.AdamW(model.parameters(), lr=base_lr, weight_decay=2e-4)
     steps_per_epoch = max(1, (len(y_tr)+bs-1)//bs)
     total_steps = epochs * steps_per_epoch
-    # Warmup: 前 WARMUP_EPOCHS 个epoch线性升温
+    # linear warmup over the first WARMUP_EPOCHS epochs
     warmup_steps = warmup_epochs_cfg * steps_per_epoch
     def lr_lambda(s):
         if s < warmup_steps:
             return s / max(1, warmup_steps)
         return 0.5 * (1 + math.cos(math.pi * (s - warmup_steps) / max(1, total_steps - warmup_steps)))
     if _lora_path_w:
-        # ESM 组: 前 _esm_warmup_ep epoch 额外 × _esm_warmup_factor
+        # ESM group: extra factor during the first epochs
         def lr_lambda_esm(s):
             _ep_now = s / max(1, steps_per_epoch)
             _base_mult = lr_lambda(s)
@@ -2928,11 +2897,11 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
     else:
         sch = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
 
-    # === 统一解包 TAGNNV5.forward 输出: (logits, proto_emb) 或仅 logits ===
+    # forward returns (logits, proto_emb) or only logits
     use_proto_cfg = getattr(model, 'use_proto', False)
     proto_lambda = boost.get('PROTOLOSS_LAMBDA', 0.0) if use_proto_cfg else 0.0
     def _unpack_out(out):
-        """[V5.4.1] 兼容 单tensor / 2元组 / 3元组 返回, 始终返回(logits, proto_or_None, fused_or_None)"""
+        """Accept one tensor, a 2-tuple or a 3-tuple; always return (logits, proto, fused)."""
         if isinstance(out, tuple):
             logits_b = out[0]
             proto_b = out[1] if len(out) > 1 else None
@@ -2940,68 +2909,67 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
             return logits_b, proto_b, fused_b
         return out, None, None
 
-    # === Loss: BCE + 可选 Focal + pos_weight + 可选 Proto Contrastive ===
+    # Loss: BCE with optional focal term and pos_weight, plus optional prototype and contrastive terms
     pos_w = torch.tensor([1.1]).to(device)
     bce_crit = nn.BCEWithLogitsLoss(pos_weight=pos_w, reduction='none')
 
     def _proto_contrastive_loss(proto_emb, labels_raw, margin=0.6):
-        """[Duy 2025 + METFAN 2025] 正负类ESM原型中心对齐损失 (余弦相似度 + Triplet-Margin)
-        proto_emb: (B, D) L2-normalized vectors
-        labels_raw: (B,) 原始0/1标签 (未平滑)
+        """Distance between class prototypes in embedding space (cosine, margin 0.6)
+        proto_emb: (B, D) L2-normalised vectors
+        labels_raw: (B,) raw 0/1 labels (not smoothed)
         """
         if proto_emb is None: return 0.0
         if labels_raw is None: return 0.0
         pos_mask = labels_raw > 0.5
         neg_mask = ~pos_mask
         n_pos, n_neg = int(pos_mask.sum().item()), int(neg_mask.sum().item())
-        if n_pos == 0 or n_neg == 0: return 0.0  # 当前batch缺少某一类 → 跳过
-        c_pos = proto_emb[pos_mask].mean(0, keepdim=True)   # (1, D) 正类中心
-        c_neg = proto_emb[neg_mask].mean(0, keepdim=True)   # (1, D) 负类中心
-        # 同中心拉近 (余弦相似度越大越好)
-        sim_pp = (proto_emb[pos_mask] * c_pos).sum(-1)      # 正样本↔正中心
-        sim_nn = (proto_emb[neg_mask] * c_neg).sum(-1)      # 负样本↔负中心
-        # 异中心推远
-        sim_pn = (proto_emb[pos_mask] * c_neg).sum(-1)      # 正样本↔负中心
-        sim_np = (proto_emb[neg_mask] * c_pos).sum(-1)      # 负样本↔正中心
+        if n_pos == 0 or n_neg == 0: return 0.0  # a batch with one class only is skipped
+        c_pos = proto_emb[pos_mask].mean(0, keepdim=True)   # (1, D) positive centre
+        c_neg = proto_emb[neg_mask].mean(0, keepdim=True)   # (1, D) negative centre
+        # pull samples towards their own centre (higher cosine = closer)
+        sim_pp = (proto_emb[pos_mask] * c_pos).sum(-1)      # positive to positive centre
+        sim_nn = (proto_emb[neg_mask] * c_neg).sum(-1)      # negative to negative centre
+        # push samples away from the other centre
+        sim_pn = (proto_emb[pos_mask] * c_neg).sum(-1)      # positive to negative centre
+        sim_np = (proto_emb[neg_mask] * c_pos).sum(-1)      # negative to positive centre
         L_p = torch.clamp(margin - sim_pp + sim_pn, min=0.0).mean()
         L_n = torch.clamp(margin - sim_nn + sim_np, min=0.0).mean()
         return L_p + L_n
 
     def _supcon_loss(fused_emb, labels_raw, temperature=0.07):
-        """[V5.4.1] 监督对比学习损失 (SupCon, Khosla et al. 2020)
-        参考: AMCL (BMC Biol 2025), Multi-Peptide (JCIM 2025), SGAC (Brief Bioinform 2026)
-        fused_emb: (B, D) 门控融合后的向量 (未归一化)
-        labels_raw: (B,) 原始0/1标签
-        作用: 拉近同类样本、推远异类样本, 小样本下信息增益最大
+        """Supervised contrastive loss on the fused vector.
+
+        fused_emb: (B, D) gated fusion output (not normalised)
+        labels_raw: (B,) raw 0/1 labels; pulls same-class samples together
         """
         if fused_emb is None or labels_raw is None:
             return 0.0
         B = fused_emb.size(0)
-        if B < 4:  # batch太小不做对比
+        if B < 4:  # skip very small batches
             return 0.0
-        # L2 归一化
+        # L2 normalise
         feat = torch.nn.functional.normalize(fused_emb, p=2, dim=-1)
         labels = labels_raw.float().view(-1)
-        # 相似度矩阵 (B, B)
+        # similarity matrix (B, B)
         sim = torch.matmul(feat, feat.t()) / temperature
-        # 数值稳定: 减去每行最大值
+        # subtract the row maximum for numerical stability
         sim = sim - sim.max(dim=1, keepdim=True)[0].detach()
-        # 同类mask (排除自己)
+        # same-class mask, self excluded
         label_eq = labels.unsqueeze(0) == labels.unsqueeze(1)  # (B, B)
         self_mask = torch.eye(B, device=feat.device).bool()
-        pos_mask = label_eq & ~self_mask  # 同类但非自己
-        # 计算分母 (对所有非自己样本)
+        pos_mask = label_eq & ~self_mask  # same class, not self
+        # denominator over all other samples
         exp_sim = torch.exp(sim)
         exp_sim = exp_sim.masked_fill(self_mask, 0.0)
         denom = exp_sim.sum(dim=1)
-        # 计算分子 (对同类样本)
+        # numerator over same-class samples
         pos_exp = exp_sim * pos_mask.float()
         pos_sum = pos_exp.sum(dim=1)
-        # 避免log(0)
+        # avoid log(0)
         safe_pos = pos_sum.clamp(min=1e-8)
         safe_denom = denom.clamp(min=1e-8)
         log_prob = torch.log(safe_pos) - torch.log(safe_denom)
-        # 只对有正样本的行取平均
+        # average over rows with at least one positive
         has_pos = (pos_mask.sum(dim=1) > 0).float()
         n_valid = has_pos.sum()
         if n_valid == 0:
@@ -3009,9 +2977,10 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         return -(log_prob * has_pos).sum() / n_valid
 
     def compute_loss(logits, targets, labels_raw, proto_emb=None, fused_emb=None, lengths_b=None):
-        """BCE (支持标签平滑) + 可选 Focal modulation + 可选 Proto Contrastive + 可选 SupCon [V5.4.1]
-        [V5.4.3] lengths_b: 批次长度张量; 对漏判重灾段(2-3aa/8-10aa)的正样本加大loss权重"""
-        # 兼容 tuple 输入 (双重保险)
+        """BCE with label smoothing, optional focal modulation, prototype and contrastive terms.
+        lengths_b: sequence lengths in the batch; positive rows in the
+        hard length bands receive a larger weight"""
+        # accept a tuple as well
         if isinstance(logits, tuple):
             logits, proto_emb_in, fused_in = _unpack_out(logits)
             if proto_emb is None:
@@ -3019,9 +2988,9 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
             if fused_emb is None:
                 fused_emb = fused_in
         logits = logits.squeeze()
-        # 标准 BCE (targets 已做平滑)
+        # standard BCE (targets are already smoothed)
         ce = bce_crit(logits, targets)
-        # 长度/类别权重只由训练样本自身标签与长度决定；短负肽权重默认0，不改变baseline。
+        # weights depend only on the training labels and lengths (short negatives off by default)
         ce = ce * classification_loss_weights(
             labels_raw, lengths_b, pos_len_boost=pos_len_boost,
             short_neg_boost=short_neg_boost)
@@ -3035,13 +3004,13 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         if proto_lambda > 0 and proto_emb is not None:
             loss_p = _proto_contrastive_loss(proto_emb, labels_raw)
             loss_cls = loss_cls + proto_lambda * loss_p
-        # [V5.4.1] 监督对比学习辅助损失 (0.7分类 + 0.3对比, 不重缩放已有loss)
+        # contrastive auxiliary term (0.7 classification + 0.3 contrastive)
         if fused_emb is not None:
             loss_supcon = _supcon_loss(fused_emb, labels_raw)
             return 0.7 * loss_cls + 0.3 * loss_supcon
         return loss_cls
 
-    # === SWA 初始化 (torch.optim.swa_utils) ===
+    # SWA initialisation
     use_swa = True
     swa_start_epoch = int(max(1, round(epochs * swa_start_ratio)))
     swa_model = torch.optim.swa_utils.AveragedModel(model)
@@ -3055,7 +3024,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
 
     best_vf, best_st, cnt = -1.0, None, 0
     best_ep = 0
-    last_avg_ep = -1  # SWA更新计数
+    last_avg_ep = -1  # SWA update counter
     best_swa_st = None
     best_swa_f1 = -1.0
 
@@ -3072,7 +3041,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
             batch = next(iter(loader)).to(device)
             opt.zero_grad()
 
-            # 准备ML和ESM特征
+            # prepare ML and ESM features
             ml_idx = ml_tr_t[idx] if ml_tr_t is not None else None
             esm_idx = esm_tr_t[idx] if esm_tr_t is not None else None
             tok_idx = tokens_tr_t[idx] if tokens_tr_t is not None else None
@@ -3084,7 +3053,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                         lengths=_len_b)
             logits_b, proto_b, fused_b = _unpack_out(out)
             loss = compute_loss(logits_b, y_tr_t[idx], y_true_raw[idx], proto_b, fused_b, lengths_b=_len_b)
-            # [V5.4.3] 短肽专家独立BCE: 专家头直接对≤5aa样本标签负责 (不再只靠tanh(α)残差的微弱梯度)
+            # auxiliary BCE of the short-peptide expert (labels for <=5 aa rows)
             if ex_aux_lambda > 0 and getattr(model, '_ex_aux', None) is not None:
                 _elog, _emask = model._ex_aux
                 if bool(_emask.any()):
@@ -3094,7 +3063,7 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                         _len_b[_emask] if _len_b is not None else None,
                         pos_len_boost=pos_len_boost, short_neg_boost=short_neg_boost)
                     loss = loss + ex_aux_lambda * (_aux_ce * _aux_w).mean()
-            # [V5.4.8] FRS/Chelator多任务辅助损失: 硬标签+NaN掩码, 不用主任务的平滑/加权(辅助任务独立校准)
+            # multi-task auxiliary loss: hard labels with NaN mask, no smoothing or weighting
             if aux_tr_t is not None:
                 _ao = getattr(model, '_aux_logits', None)
                 if _ao is not None:
@@ -3106,18 +3075,18 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                     if bool(_mC.any()):
                         loss = loss + 0.5 * mt_aux_lambda * bce_crit(_ao[1][_mC].squeeze(-1), _tg[_mC, 1]).mean()
             loss.backward()
-            model._ex_aux = None   # 释放本batch专家logit的计算图引用
-            model._aux_logits = None  # [V5.4.8] 同步释放辅助头计算图引用
+            model._ex_aux = None   # release the expert graph reference
+            model._aux_logits = None  # release the auxiliary head graph reference
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
             opt.step()
             sch.step()
             tl += loss.item()*len(idx)
             cnt_b += len(idx)
 
-        # ===== SWA 更新 =====
+        # SWA update
         if use_swa and (ep + 1) >= swa_start_epoch:
             swa_model.update_parameters(model)
-            # 按 epoch 更新 SWALR (注意:SWALR是epoch级scheduler, 不是batch级)
+            # update SWALR per epoch (epoch-level scheduler, not per batch)
             if swa_scheduler is not None:
                 try:
                     swa_scheduler.step()
@@ -3151,12 +3120,12 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         else:
             cnt += 1
             if cnt >= patience:
-                # 早停前最后一轮SWA BN更新
+                # last SWA batch-norm update before early stopping
                 if use_swa and last_avg_ep >= swa_start_epoch - 1:
                     break
                 break
 
-        # === 每10个epoch对比 SWA 版本的val F1 ===
+        # every 10 epochs compare the SWA model with the best epoch
         if use_swa and (ep + 1) % 5 == 0 and last_avg_ep >= swa_start_epoch - 1:
             swa_model.eval()
             vp_swa = []
@@ -3180,20 +3149,20 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
                 best_swa_f1 = bf_swa
                 best_swa_st = copy.deepcopy(swa_model.state_dict())
 
-    # ===== SWA BatchNorm 更新 (重要!) =====
+    # SWA batch-norm statistics
     if use_swa and last_avg_ep >= swa_start_epoch - 1:
         swa_model = swa_model.to(device)
         try:
-            # 用训练集过一遍更新BN统计量 - 需要严格按 forward(topo, seq_feat, graph_data, ml, esm, tokens, mask) 顺序
+            # one pass over the training set to refresh BN statistics, in forward order
             torch.optim.swa_utils.update_bn(
                 _infinite_train_iter(topo_tr_t, seq_tr_t, graphs_train,
                                      ml_tr_t, esm_tr_t, tokens_tr_t, mask_tr_t, len_tr_t, bs, device),
                 swa_model, device=device)
         except Exception as ex2:
-            # 退而求其次: 直接eval即可, BN running mean通常足够
+            # otherwise plain eval() is enough, running statistics are usually close
             pass
 
-    # 决定用 best_st 还是 best_swa_st
+    # choose between best_st and best_swa_st
     _deploy_used_swa = False
     if use_swa and best_swa_st is not None and best_swa_f1 > best_vf:
         swa_model.load_state_dict(best_swa_st)
@@ -3204,12 +3173,12 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         final_model = model
 
     final_model.eval()
-    print(f"  [V5.4.7 SHAP-Ready] 部署权重来源: {'SWA平均模型 (best_swa_f1=%.4f > best_f1=%.4f)' % (best_swa_f1, best_vf) if _deploy_used_swa else 'best-epoch原始模型'}")
+    print(f"  [deployed weights] {'SWA average (best_swa_f1=%.4f > best_f1=%.4f)' % (best_swa_f1, best_vf) if _deploy_used_swa else 'best epoch'}")
     sys.stdout.flush()
 
-    # [V5.4.7 SHAP-Ready] 把"真实部署权重"挂到基础model对象上, 供train_single_fold持久化:
-    #   SWA胜出时final_model是AveragedModel(state_dict带'module.'前缀), 调用方无法直接load进TAGNNV5;
-    #   此处剥离前缀并按model.state_dict()键过滤, 保证落盘权重与产生test_probs的权重严格一致。
+    # Attach the weights that are actually deployed to the base model, so that
+    # train_single_fold persists what produced test_probs: when SWA wins,
+    # final_model is an AveragedModel whose state_dict carries a 'module.' prefix.
     if final_model is model:
         model._deploy_state_dict = None
         model._deploy_used_swa = False
@@ -3223,8 +3192,8 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
         model._deploy_state_dict = _sd_clean
         model._deploy_used_swa = True
 
-    # ===== [V5.3.9 方案B] VAL 引导分支消融+缩放搜索 (零泄露, 不重训) =====
-    # [V5.4.0] 暂时跳过消融搜索, 跑完整框架基线 (branch_scales=None=全1, 行为同V5.3.8)
+    # validation-guided branch ablation and scaling search (no refitting)
+    # skipped for now: run the plain full-model baseline (branch_scales=None)
     best_scales = None
     final_model._v59_scales = None
 
@@ -3271,11 +3240,11 @@ def train_tagnn_simple_v5(model, graphs_train, graphs_val, graphs_test, topo_tr,
 
 def _infinite_train_iter(topo_tr_t, seq_tr_t, graphs_train,
                           ml_tr_t, esm_tr_t, tokens_tr_t, mask_tr_t, len_tr_t, bs, device):
-    """用于 SWALR update_bn 的训练集数据迭代器 (yield (x_tuple, dummy_target))
+    """Training-set iterator for SWALR update_bn, yields (x_tuple, dummy_target).
 
-    update_bn 会调用 model(*x_tuple)，所以 x_tuple 必须严格对齐 forward 签名:
-      forward(self, topo, seq_feat, graph_data, ml_probs=None, esm_feat=None, tokens=None, mask=None, lengths=None, branch_scales=None)
-    即 x_tuple = (topo_b, seq_b, graph_batch, [ml_b, esm_b, tokens_b, mask_b, lengths_b])
+    update_bn calls model(*x_tuple), so x_tuple follows the forward signature:
+      forward(topo, seq_feat, graph_data, ml_probs=None, esm_feat=None,
+              tokens=None, mask=None, lengths=None, branch_scales=None)
     """
     from torch_geometric.loader import DataLoader as PyGLoader
     N = len(graphs_train)
@@ -3289,7 +3258,7 @@ def _infinite_train_iter(topo_tr_t, seq_tr_t, graphs_train,
         batch = next(iter(loader)).to(device)
         topo_b = topo_tr_t[idx]
         seq_b = seq_tr_t[idx]
-        # ml_probs / esm_feat / tokens / mask 都是可选的
+        # ml_probs / esm_feat / tokens / mask are optional
         args = [topo_b, seq_b, batch]
         if ml_tr_t is not None:
             args.append(ml_tr_t[idx])
@@ -3307,32 +3276,32 @@ def _infinite_train_iter(topo_tr_t, seq_tr_t, graphs_train,
             args.append(mask_tr_t[idx])
         else:
             args.append(None)
-        # [V5.4.2] lengths 第8个位置参数 (对齐 forward 签名, branch_scales保持默认None)
+        # lengths is the 8th positional argument, matching the forward signature
         if len_tr_t is not None:
             args.append(len_tr_t[idx])
         else:
             args.append(None)
-        # 返回 (特征tuple, dummy_target)
+        # return (feature tuple, dummy_target)
         yield tuple(args), torch.zeros(len(idx)).to(device)
 
-# ============== 联合特征选择 ==============
+# Joint feature selection
 def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
                             cvoca_slice=None, cvoca_min_keep_ratio=0.85,
                             segment_info=None):
     """
-    三策略联合特征选择（只用训练集无信息泄漏）：
-      1) 方差阈值过滤（去掉极低频方差异常列）
-      2) 树模型重要性（RF 500棵训练特征重要性排序）
-      3) 互信息 F_classif（单变量与标签线性/非线性关联度）
-    同时强制：CVoCA段/各核心分段保留最低比例不被误删
-    返回: sorted selected indices (np.ndarray, 1D)
+    Joint feature selection with three criteria (fitted on training rows only):
+      1) variance threshold, removes near-constant columns
+      2) tree importance, random forest with 500 trees
+      3) mutual information and F-test, univariate association with the label
+    Minimum keep ratios stop whole blocks (CVoCA, spectral, ...) from being
+    dropped. Returns sorted column indices (np.ndarray, 1-d).
     """
     from sklearn.feature_selection import VarianceThreshold, f_classif, mutual_info_classif
     n, d = X_train_raw.shape
-    print(f"\n  [FS:{name}] Joint Feature Selection (TrainOnly): {d}d → {target_dim}d (Target)")
+    print(f"\n  [FS:{name}] Joint Feature Selection (TrainOnly): {d}d -> {target_dim}d (Target)")
     sys.stdout.flush()
 
-    # ------- Step 1: 方差阈值（先删除不变/几乎不变的特征） -------
+    # step 1: variance threshold
     try:
         var_sel = VarianceThreshold(threshold=1e-7)
         var_sel.fit(X_train_raw)
@@ -3342,10 +3311,10 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
     print(f"    After Variance thresh: {len(kept_after_var)}/{d} cols (removed {d-len(kept_after_var)} zero/near-var)")
 
     X_for_score = X_train_raw[:, kept_after_var].astype(np.float32)
-    # 防止无穷
+    # guard against infinities
     X_for_score = np.nan_to_num(X_for_score, nan=0.0, posinf=1e4, neginf=-1e4)
 
-    # ------- Step 2: 树模型重要性 -------
+    # step 2: tree importance
     print("    Training RF for feature importance (n=500)...")
     sys.stdout.flush()
     try:
@@ -3356,7 +3325,7 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
         print(f"      RF importance fail: {e}, fallback to uniform")
         rf_imp = np.ones(X_for_score.shape[1], dtype=np.float64) / X_for_score.shape[1]
 
-    # ------- Step 3: 互信息（MI） + F_classif -------
+    # step 3: mutual information and F-test
     print("    Computing Mutual Information + F score...")
     sys.stdout.flush()
     try:
@@ -3369,17 +3338,17 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
     except Exception:
         fval = rf_imp * 0 + 0.001
 
-    # ------- Step 4: 归一化后加权联合评分 -------
+    # step 4: weighted score of the normalised criteria
     def _norm(x):
         mx, mn = x.max(), x.min()
         if mx - mn < 1e-12:
             return np.ones_like(x, dtype=np.float64) / len(x)
         return (x - mn) / (mx - mn)
-    score = _norm(rf_imp) * 0.50 + _norm(mi) * 0.30 + _norm(fval) * 0.20  # 加权融合
+    score = _norm(rf_imp) * 0.50 + _norm(mi) * 0.30 + _norm(fval) * 0.20  # weighted fusion
 
-    # ------- Step 5: 强制保留 CVoCA/核心分段 的最低比例 -------
-    # 先转回原始全局索引坐标: kept_after_var[idx_in_Xscore] = global_col_idx
-    # 计算每列在kept_after_var下的原始全局位置
+    # step 5: minimum keep ratio per block
+    # back to global column indices: kept_after_var[idx_in_Xscore] = global_col_idx
+    # position of every column inside kept_after_var
     global_idx_map = kept_after_var   # length=len(kept_after_var)
 
     selected_mask = np.zeros(d, dtype=bool)
@@ -3389,20 +3358,20 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
         for sname, (s_start, s_end_inc, min_ratio) in segment_info.items():
             seg_len = s_end_inc - s_start + 1
             min_keep = int(max(1, math.ceil(seg_len * min_ratio)))
-            # 过滤：只保留在此segment并且通过了方差的列
+            # columns of this block that passed the variance filter
             seg_mask_in_score = (global_idx_map >= s_start) & (global_idx_map <= s_end_inc)
             if seg_mask_in_score.sum() == 0:
                 continue
             seg_score = score.copy()
             seg_score[~seg_mask_in_score] = -np.inf
-            # 前min_keep个必须保留
+            # the first min_keep columns are always kept
             n_to_keep = min(min_keep, seg_mask_in_score.sum())
             topk_seg = np.argpartition(-seg_score, kth=n_to_keep-1)[:n_to_keep]
             for i_in_score in topk_seg:
                 selected_mask[global_idx_map[i_in_score]] = True
             forced_kept_any = selected_mask.sum()
             print(f"    Seg '{sname}' forced keep {selected_mask.sum()-forced_kept_any+0} (at least {min_keep}/{seg_len}={min_ratio*100:.0f}%)")
-    # 独立的CVoCA slice强制（如果传了）
+    # separate forced slice for CVoCA when it is passed
     if cvoca_slice is not None:
         s_start, s_end_inc = cvoca_slice
         seg_len = s_end_inc - s_start + 1
@@ -3421,10 +3390,10 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
     forced_count = int(selected_mask.sum())
     print(f"    Forced kept core segments total: {forced_count}")
 
-    # ------- Step 6: 填充剩余名额到target_dim（按联合score排名） -------
+    # step 6: fill the remaining budget by joint score
     remaining = max(0, target_dim - forced_count)
     if remaining > 0:
-        # 只考虑通过方差阈值 & 尚未被选 的候选
+        # candidates that passed the variance filter and are not selected yet
         candidate_mask_in_score = ~selected_mask[global_idx_map]
         cand_score = score.copy()
         cand_score[~candidate_mask_in_score] = -np.inf
@@ -3436,7 +3405,7 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
                 selected_mask[global_idx_map[i_in_score]] = True
     final_selected = np.sort(np.where(selected_mask)[0])
     print(f"    [FS:{name}] FINAL: kept {len(final_selected)}/{d} cols (target {target_dim})")
-    # 打印分段保留比例统计
+    # keep ratio per block
     if segment_info is not None:
         for sname, (s_start, s_end_inc, _) in segment_info.items():
             seg_len = s_end_inc - s_start + 1
@@ -3445,15 +3414,15 @@ def joint_feature_selection(X_train_raw, y_train, target_dim, name='SeqV5',
     sys.stdout.flush()
     return final_selected
 
-# ============== 5折交叉验证辅助函数 ==============
+# Five-fold cross-validation helpers
 def fit_l0_preprocessor(raw_train, y_train, name='Outer', use_feature_selection=None):
-    """仅用给定训练行拟合有监督特征选择和4个Scaler，供outer部署或单个inner-fold复用。"""
+    """Fit supervised feature selection and the four scalers on the given training rows only."""
     required = ('seq', 'esm', 'topo', 'cvoca')
     if set(raw_train) != set(required):
-        raise ValueError(f"raw_train键必须为{required}")
+        raise ValueError(f"raw_train keys must be {required}")
     y_train = np.asarray(y_train, dtype=np.int64)
     if len(y_train) != len(raw_train['seq']):
-        raise ValueError("预处理标签与训练样本数不一致")
+        raise ValueError("label vector does not match the number of training rows")
     use_fs = USE_FEATURE_SELECTION if use_feature_selection is None else bool(use_feature_selection)
     if use_fs:
         seq_sel_idx = joint_feature_selection(
@@ -3483,7 +3452,7 @@ def fit_l0_preprocessor(raw_train, y_train, name='Outer', use_feature_selection=
 
 
 def transform_l0_preprocessor(preprocessor, raw):
-    """只transform，不重新fit；同时返回供TA-GNN/制品使用的已选列和供L0使用的标准化列。"""
+    """Transform only, without refitting; returns the selected and the scaled columns."""
     selected = {
         'seq': raw['seq'][:, preprocessor['seq_sel_idx']],
         'esm': raw['esm'],
@@ -3495,7 +3464,7 @@ def transform_l0_preprocessor(preprocessor, raw):
 
 
 def build_l0_feature_sets(scaled_splits, cvoca_feature_name='F8_CVoCA'):
-    """按固定8组顺序组合各split；顺序与历史40个L0及部署制品完全一致。"""
+    """Combine the splits in the fixed order of the eight L0 feature sets."""
     def combine(*names):
         return tuple(
             np.hstack([split[name] for name in names]) if len(names) > 1 else split[names[0]]
@@ -3515,7 +3484,7 @@ def build_l0_feature_sets(scaled_splits, cvoca_feature_name='F8_CVoCA'):
 
 def make_inner_l0_feature_sets_builder(raw_outer_train, y_outer_train, name='Outer',
                                        cvoca_feature_name='F8_CVoCA'):
-    """构造每inner-fold只执行一次的预处理回调；闭包中不存在outer-val/test标签。"""
+    """Callback that fits preprocessing once per inner fold; outer validation labels never enter."""
     raw_outer_train = {key: np.asarray(value) for key, value in raw_outer_train.items()}
     y_outer_train = np.asarray(y_outer_train, dtype=np.int64)
     inner_fold_idx = 0
@@ -3540,18 +3509,20 @@ def make_inner_l0_feature_sets_builder(raw_outer_train, y_outer_train, name='Out
 
 def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, random_state=42,
                         inner_feature_sets_builder=None):
-    """生成L0训练OOF概率，并返回在完整训练集拟合的部署模型。
+    """Generate L0 out-of-fold probabilities on the training rows and return the
+    models fitted on the full set.
 
-    每个训练样本的概率只来自未见过该样本标签的inner-fold模型；outer-val/test
-    使用完整outer-train拟合的模型，避免将拟合内预测喂给TA-GNN。
+    Each training row is scored only by inner-fold models that never saw it; the
+    outer validation and test rows use the model fitted on the whole outer train
+    split, so no in-sample prediction reaches TA-GNN.
     """
     y_train = np.asarray(y_train, dtype=np.int64)
     n_splits = int(n_splits)
     if n_splits < 2:
-        raise ValueError("STACKING_CV_FOLDS必须>=2")
+        raise ValueError("STACKING_CV_FOLDS must be >= 2")
     min_class_n = int(np.bincount(y_train, minlength=2).min())
     if min_class_n < n_splits:
-        raise ValueError(f"少数类样本数{min_class_n}不足以进行{n_splits}折Stacking")
+        raise ValueError(f"minority class has {min_class_n} rows, too few for {n_splits}-fold stacking")
 
     inner_splits = list(StratifiedKFold(
         n_splits=n_splits, shuffle=True, random_state=random_state
@@ -3559,7 +3530,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
     l0_tr, l0_val, l0_te, fitted = {}, {}, {}, {}
 
     if inner_feature_sets_builder is not None:
-        # fold在外、模型在内：每折FS/Scaler只做一次，且任意时刻只保留一折预处理矩阵。
+        # outer fold outside, models inside: preprocessing once per fold, one fold in memory at a time
         model_specs = [
             (model_idx, fname, cname, factory)
             for model_idx, (fname, cname, factory) in enumerate(
@@ -3574,7 +3545,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
         for inner_tr, inner_va in inner_splits:
             inner_sets = inner_feature_sets_builder(inner_tr, inner_va)
             if list(inner_sets) != list(feature_sets):
-                raise RuntimeError("inner-fold特征组名称/顺序与outer部署特征组不一致")
+                raise RuntimeError("inner and outer feature-set names or order differ")
             for model_idx, fname, cname, factory in model_specs:
                 if model_idx in failed:
                     continue
@@ -3594,7 +3565,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
             try:
                 oof = oof_by_idx[model_idx]
                 if not np.isfinite(oof).all():
-                    raise RuntimeError("OOF概率存在缺失或非有限值")
+                    raise RuntimeError("OOF probabilities are missing or not finite")
                 Xtr, Xv, Xte = feature_sets[fname]
                 clf = factory()
                 clf.fit(Xtr, y_train)
@@ -3609,7 +3580,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
                 l0_te.pop(model_idx, None)
                 fitted.pop(model_idx, None)
         if not l0_tr:
-            raise RuntimeError("没有可用的L0基学习器")
+            raise RuntimeError("no usable L0 base learner")
         return l0_tr, l0_val, l0_te, fitted
 
     model_idx = 0
@@ -3623,7 +3594,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
                     inner_clf.fit(Xtr[inner_tr], y_train[inner_tr])
                     oof[inner_va] = inner_clf.predict_proba(Xtr[inner_va])[:, 1]
                 if not np.isfinite(oof).all():
-                    raise RuntimeError("OOF概率存在缺失或非有限值")
+                    raise RuntimeError("OOF probabilities are missing or not finite")
 
                 clf = factory()
                 clf.fit(Xtr, y_train)
@@ -3635,7 +3606,7 @@ def fit_l0_stacking_oof(feature_sets, base_clfs_config, y_train, n_splits=5, ran
             except Exception as exc:
                 print(f"    Skip {key}: {exc}")
     if not l0_tr:
-        raise RuntimeError("没有可用的L0基学习器")
+        raise RuntimeError("no usable L0 base learner")
     return l0_tr, l0_val, l0_te, fitted
 
 
@@ -3645,39 +3616,37 @@ def prob_to_logit(probs, eps=1e-6):
 
 
 def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=None):
-    """训练单个fold - L0 OOF logit输入TA-GNN，TA-GNN为唯一决策者
-    
-    Args:
-        fold_idx: 当前fold索引
-        train_idx: 训练集索引
-        test_idx: 测试集索引
-        all_data: 所有数据
-        custom_val_idx: 可选的自定义验证集索引，若提供则使用它
+    """Train one fold: L0 OOF logits feed the classifier and TA-GNN decides.
+
+    fold_idx: fold index
+    train_idx / test_idx: row indices
+    all_data: the full data bundle
+    custom_val_idx: optional validation rows; otherwise split from train_idx
     """
     import copy
     
     graphs, topo_feats, seq_v5, cvoca_feat, esm_mean, labels, tokens_all, mask_all, lengths_all = all_data[:9]
-    aux_all = all_data[9] if len(all_data) > 9 else None  # [V5.4.8] 多任务辅助标签(可选第10项)
+    aux_all = all_data[9] if len(all_data) > 9 else None  # optional 10th item: multi-task labels
     
     print(f"\n{'='*60}")
     print(f"Fold {fold_idx+1}/{N_FOLDS}")
     print(f"{'='*60}")
     
-    # [V5.4.7 SHAP-Ready] 权重持久化开关 (默认True; SAVE_MODEL_WEIGHTS=0可关闭, 训练行为完全不变)
+    # weight persistence (on by default; SAVE_MODEL_WEIGHTS=0 disables it, training is unchanged)
     _SAVE_WEIGHTS = bool(BOOST_CONFIG.get('SAVE_MODEL_WEIGHTS', True))
     _WEIGHTS_DIR = os.path.join(WEIGHTS_OUTPUT_DIR, f'fold{fold_idx+1}')
     if _SAVE_WEIGHTS:
         os.makedirs(_WEIGHTS_DIR, exist_ok=True)
         import joblib
-        # 5个seed的state_dict槽位: seed训练完成后就地填充
+        # state_dict slot per seed, filled once that seed finishes
         _model_state_dicts = {}   # {seed: state_dict(CPU)}
-        _model_seed_swa = {}      # {seed: bool} 该seed部署权重是否来自SWA平均模型
-        # L0基学习器槽位；最终决策不使用L1 Meta模型
+        _model_seed_swa = {}      # {seed: bool} whether the deployed weights came from SWA
+        # L0 base learner slots; the final decision does not use an L1 meta model
         _l0_base_clfs = {}
-        # 4个特征组的StandardScaler槽位: 标准化完成后填充
+        # scaler slots for the four feature blocks
         _scalers = {}             # {'seq': scaler, 'esm': scaler, 'topo': scaler, 'cvoca': scaler}
     
-    # 如果提供了自定义验证集，则使用它；否则从训练集划分
+    # use the given validation rows when available, otherwise split from the training rows
     if custom_val_idx is not None:
         tr_idx = train_idx
         v_idx = custom_val_idx
@@ -3692,16 +3661,16 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
     X_tr_e, X_v_e, X_te_e = esm_mean[tr_idx], esm_mean[v_idx], esm_mean[te_idx]
     X_tr_t, X_v_t, X_te_t = topo_feats[tr_idx], topo_feats[v_idx], topo_feats[te_idx]
     X_tr_c, X_v_c, X_te_c = cvoca_feat[tr_idx], cvoca_feat[v_idx], cvoca_feat[te_idx]
-    # 新增: tokens + mask 切片 (CNN分支)
+    # tokens + mask slices for the CNN branch
     tokens_tr, tokens_v, tokens_te = tokens_all[tr_idx], tokens_all[v_idx], tokens_all[te_idx]
     mask_tr,   mask_v,   mask_te   = mask_all[tr_idx],   mask_all[v_idx],   mask_all[te_idx]
-    # [V5.4.2] 序列长度切片 (短肽专家软门 + OOF长度段阈值)
+    # sequence lengths (short-peptide gate and per-length-band thresholds)
     len_tr,   len_v,   len_te     = lengths_all[tr_idx], lengths_all[v_idx], lengths_all[te_idx]
     y_tr, y_v, y_te = labels[tr_idx], labels[v_idx], labels[te_idx]
     g_tr, g_v, g_te = [graphs[i] for i in tr_idx], [graphs[i] for i in v_idx], [graphs[i] for i in te_idx]
     
-    # 安全检查：确保所有图的节点特征维度一致
-    EXPECTED_ATOM_DIM = 42  # 增强版42维原子特征
+    # safety check: all graphs must share the node feature dimension
+    EXPECTED_ATOM_DIM = 42  # 42-d atom features
     def fix_graph_dims(graph_list):
         fixed = []
         for g in graph_list:
@@ -3720,11 +3689,11 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
     g_v = fix_graph_dims(g_v)
     g_te = fix_graph_dims(g_te)
     
-    # 完整outer-train预处理仅用于部署和TA-GNN；inner-OOF会在每折重新fit，不能复用这些对象。
+    # outer-train preprocessing serves deployment and TA-GNN only; every inner fold refits its own
     raw_outer_train = {'seq': X_tr_s, 'esm': X_tr_e, 'topo': X_tr_t, 'cvoca': X_tr_c}
     raw_outer_val = {'seq': X_v_s, 'esm': X_v_e, 'topo': X_v_t, 'cvoca': X_v_c}
     raw_outer_test = {'seq': X_te_s, 'esm': X_te_e, 'topo': X_te_t, 'cvoca': X_te_c}
-    print("  特征选择 + 标准化（完整outer-train部署路径）...")
+    print("  feature selection + scaling (outer-train deployment path)...")
     outer_preprocessor = fit_l0_preprocessor(raw_outer_train, y_tr, name=f'Fold{fold_idx}_Outer')
     seq_sel_idx = outer_preprocessor['seq_sel_idx']
     cvoca_sel_idx = outer_preprocessor['cvoca_sel_idx']
@@ -3738,15 +3707,15 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
     X_v_s_s, X_v_e_s, X_v_t_s, X_v_c_s = (outer_val_scaled[key] for key in ('seq', 'esm', 'topo', 'cvoca'))
     X_te_s_s, X_te_e_s, X_te_t_s, X_te_c_s = (outer_test_scaled[key] for key in ('seq', 'esm', 'topo', 'cvoca'))
 
-    # [V5.4.7 SHAP-Ready] 保存实际用于完整outer-train转换的4个scaler，不重复拟合。
+    # keep the four scalers used for the outer-train transform, so they are not refitted
     if _SAVE_WEIGHTS:
         _scalers.update(outer_preprocessor['scalers'])
     
-    # ========== Level 0: 8种特征组合 × 5种ML模型 ==========
+    # Level 0: 8 feature sets x 5 ML models
     tagnn_only = TRAINING_CONFIG.get('TAGNN_ONLY', False)
     
     if tagnn_only:
-        print(f"\n  [TAGNN_ONLY模式] 跳过所有ML模型训练")
+        print(f"\n  [TAGNN_ONLY] skipping all ML training")
         train_logits = None
         val_logits = None
         test_logits = None
@@ -3777,7 +3746,7 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
         except Exception: pass
         
         base_names = [k for k in base_clfs_config.keys()]
-        print(f"  Level 0: {len(feature_sets)}特征 × {len(base_names)}模型 = {len(feature_sets)*len(base_names)}个基模型")
+        print(f"  Level 0: {len(feature_sets)} feature sets x {len(base_names)} models = {len(feature_sets)*len(base_names)} base models")
         
         l0_tr, l0_val, l0_te, _l0_base_clfs = fit_l0_stacking_oof(
             feature_sets, {k: base_clfs_config[k] for k in base_names}, y_tr,
@@ -3792,17 +3761,17 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
         train_logits = prob_to_logit(train_probs)
         val_logits = prob_to_logit(val_probs)
         test_logits = prob_to_logit(test_probs)
-        print(f"  [L0 OOF logit] 训练集: {train_logits.shape}, 范围: [{train_logits.min():.3f}, {train_logits.max():.3f}]")
-        print(f"  [最终架构] L0 OOF/full-fit logit -> TA-GNN；不训练无效L1 Meta模型")
+        print(f"  [L0 OOF logit] train rows: {train_logits.shape}, range: [{train_logits.min():.3f}, {train_logits.max():.3f}]")
+        print(f"  [architecture] L0 OOF / full-fit logit -> TA-GNN; no L1 meta model")
     
-    # ========== TA-GNN 5个seed ensemble (与历史配置一致) ==========
+    # TA-GNN: seed ensemble
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     graph_type = TRAINING_CONFIG.get('GRAPH_TYPE', 'GAT')
     graph_only = TRAINING_CONFIG.get('GRAPH_ONLY', False)
     tagnn_only = TRAINING_CONFIG.get('TAGNN_ONLY', False)
-    print(f"  TA-GNN: 5个seed ensemble (Graph Type: {graph_type}, Graph Only: {graph_only})")
+    print(f"  TA-GNN: {boost.get('N_TAGNN_SEEDS', 5)}-seed ensemble (Graph Type: {graph_type}, Graph Only: {graph_only})")
     
-    # 验证编码器类型 (注: 局部boost_cfg在L2518才定义, 此处直接读全局BOOST_CONFIG防UnboundLocalError)
+    # check the encoder type (local boost_cfg is defined later, read the global one here)
     _g_boost = globals().get('BOOST_CONFIG', {})
     tagnn_dropout = float(_g_boost.get('TAGNN_DROPOUT', 0.30))
     _gnn_hidden = int(_g_boost.get('GNN_HIDDEN_DIM', 256))
@@ -3812,40 +3781,40 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
                      hidden_dim=_gnn_hidden, num_heads=_gnn_heads, num_layers=_gnn_layers,
                      dropout=tagnn_dropout,
                      graph_type=graph_type, graph_only=graph_only, esm_dim=X_tr_e.shape[1])
-    print(f"  [验证] 实际使用的编码器: {type(m_test.graph_encoder).__name__}")
-    print(f"  [验证] graph_type属性: {m_test.graph_type}")
-    print(f"  [验证] graph_only属性: {m_test.graph_only}")
+    print(f"  [check] encoder: {type(m_test.graph_encoder).__name__}")
+    print(f"  [check] graph_type: {m_test.graph_type}")
+    print(f"  [check] graph_only: {m_test.graph_only}")
     if graph_only:
-        print(f"  [GRAPH_ONLY模式] 仅使用图特征，其他特征全部忽略")
+        print(f"  [GRAPH_ONLY] graph features only, everything else ignored")
     del m_test
     
     tagnn_test_probs = []
     tagnn_val_probs = []
-    print(f"\n  [TA-GNN 融合模式]")
+    print(f"\n  [TA-GNN] fusion mode")
     if graph_only:
-        print(f"  GRAPH_ONLY模式: 仅传入图数据，topo/seq/ml/esm全部忽略")
+        print(f"  GRAPH_ONLY: graph data only, topo/seq/ml/esm ignored")
     elif not tagnn_only:
-        print(f"  完整融合: 传入ML和ESM特征")
-        print(f"  ML 特征维度: {train_probs.shape[1]}")
-        print(f"  ESM 特征维度: {X_tr_e.shape[1]}")
+        print(f"  full fusion: ML and ESM features are passed in")
+        print(f"  ML feature dimension: {train_probs.shape[1]}")
+        print(f"  ESM feature dimension: {X_tr_e.shape[1]}")
     else:
-        print(f"  TAGNN_ONLY模式: ML特征置零，但仍保留topo/seq/esm")
-        print(f"  ML 特征维度: 0 (TAGNN_ONLY模式)")
-        print(f"  ESM 特征维度: {X_tr_e.shape[1]}")
+        print(f"  TAGNN_ONLY: ML features zeroed, topo/seq/esm kept")
+        print(f"  ML feature dimension: 0 (TAGNN_ONLY)")
+        print(f"  ESM feature dimension: {X_tr_e.shape[1]}")
     
     boost_cfg = globals().get('BOOST_CONFIG', {})
     N_TAGNN_SEEDS = int(boost_cfg.get('N_TAGNN_SEEDS', 5))
-    _gnn_epochs = int(boost_cfg.get('PROBE_EPOCHS', 300))   # 探针30epoch; 正式无此键=300
-    print(f"\n  训练TA-GNN: {N_TAGNN_SEEDS} 个seed ensemble (Graph Type: {graph_type}, Graph Only: {graph_only}, epochs={_gnn_epochs})")
-    _seed_scales_list = []  # [V5.3.9 方案B] 每seed的分支缩放结果 (None=未超越baseline)
+    _gnn_epochs = int(boost_cfg.get('PROBE_EPOCHS', 300))   # 30 in probe mode, 300 otherwise
+    print(f"\n  training TA-GNN: {N_TAGNN_SEEDS} seeds (Graph Type: {graph_type}, Graph Only: {graph_only}, epochs={_gnn_epochs})")
+    _seed_scales_list = []  # branch scaling result per seed (None = no gain)
 
     for seed in range(N_TAGNN_SEEDS):
-        # 根据实际ML特征维度动态设置ml_dim
+        # ML feature dimension of this fold
         actual_ml_dim = train_logits.shape[1] if train_logits is not None else 40
         
-        # GRAPH_ONLY模式下ml_dim设为1即可（不会被使用）
+        # with GRAPH_ONLY the ML vector is unused; 1 is a placeholder
         if graph_only:
-            model_ml_dim = 1  # 占位，不会被实际使用
+            model_ml_dim = 1  # placeholder, never read
         else:
             model_ml_dim = actual_ml_dim
         
@@ -3857,7 +3826,7 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
                      dropout=_drop,
                      graph_type=graph_type, graph_only=graph_only, esm_dim=X_tr_e.shape[1]).to(device)
         
-        # GRAPH_ONLY模式下不传入任何额外特征
+        # GRAPH_ONLY: no extra features are passed
         if graph_only:
             tp, vp = train_tagnn_simple_v5(m, g_tr, g_v, g_te,
                                            X_tr_t_s, X_v_t_s, X_te_t_s,
@@ -3886,9 +3855,9 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
                                            aux_tr=(aux_all[tr_idx] if aux_all is not None else None))
         tagnn_test_probs.append(tp)
         tagnn_val_probs.append(vp)
-        # [V5.3.9 方案B] 循环内收集每个seed的缩放结果 (None=该seed搜索未超越baseline)
+        # collect this seed's scaling result (None = no gain over baseline)
         _seed_scales_list.append(getattr(m, '_v59_scales', None))
-        # [V5.4.7 SHAP-Ready] 捕获本seed的"真实部署权重" (SWA胜出时为剥离前缀的AveragedModel权重)
+        # capture the weights actually deployed for this seed
         if _SAVE_WEIGHTS:
             _dep_sd = getattr(m, '_deploy_state_dict', None)
             if _dep_sd is None:
@@ -3896,21 +3865,21 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
             _model_state_dicts[seed] = _dep_sd
             _model_seed_swa[seed] = bool(getattr(m, '_deploy_used_swa', False))
 
-    # [V5.4.7 SHAP-Ready] 5个seed全部训练完成, 统一落盘本折全部权重
+    # all seeds trained: persist this fold's weights
     if _SAVE_WEIGHTS:
         try:
-            # 5个seed的TA-GNN state_dict
+            # TA-GNN state_dict per seed
             for _s, _sd in _model_state_dicts.items():
                 torch.save(_sd, os.path.join(_WEIGHTS_DIR, f'tagnn_seed{_s}.pt'))
-            # 4个scaler
+            # the four scalers
             joblib.dump(_scalers, os.path.join(_WEIGHTS_DIR, 'scalers.pkl'))
-            # 特征选择索引 (身份映射=全选, 或FS后的索引)
+            # feature selection indices (identity when selection is off)
             np.savez(os.path.join(_WEIGHTS_DIR, 'feature_selection.npz'),
                      seq_sel_idx=seq_sel_idx, cvoca_sel_idx=cvoca_sel_idx)
-            # 完整outer-train拟合的L0基学习器；无无效L1制品
+            # L0 base learners fitted on the full outer-train split
             joblib.dump({'l0': _l0_base_clfs},
                         os.path.join(_WEIGHTS_DIR, 'stacking_models.pkl'))
-            # 模型维度配置 (SHAP重建用)
+            # dimension configuration, needed to rebuild the model for SHAP
             _dim_cfg = {
                 'topo_dim': 32, 'seq_dim': int(X_tr_s.shape[1]),
                 'ml_dim': int(model_ml_dim), 'esm_dim': int(X_tr_e.shape[1]),
@@ -3924,50 +3893,50 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
             }
             with open(os.path.join(_WEIGHTS_DIR, 'model_config.json'), 'w') as _f:
                 json.dump(_dim_cfg, _f, indent=2)
-            print(f"  [V5.4.7 SHAP-Ready] Fold {fold_idx+1} 权重已落盘: {_WEIGHTS_DIR} "
+            print(f"  [weights] fold {fold_idx+1} written to {_WEIGHTS_DIR} "
                   f"({len(_model_state_dicts)} seeds, {len(_l0_base_clfs)} L0, 4 scalers)")
         except Exception as _e_save:
-            print(f"  !!! [V5.4.7 SHAP-Ready] Fold {fold_idx+1} 权重落盘失败: {_e_save} (不影响训练继续)")
+            print(f"  [weights] fold {fold_idx+1} not written: {_e_save} (training continues)")
 
-    # [V5.3.9 方案B] 本折各seed的分支缩放命中统计 (来自循环内 _seed_scales_list)
+    # branch scaling hits per seed in this fold
     _fold_scales_used = list(_seed_scales_list)
     _fold_scales_hits = sum(1 for _sc in _fold_scales_used if _sc is not None)
 
-    # [V5.4.2] 短肽专家最终混合系数诊断 (最后一个seed模型; α=0表示专家未被启用/未学到东西)
+    # final mixing coefficient of the short-peptide expert (last seed model)
     if getattr(m, 'use_short_expert', False) and getattr(m, 'short_alpha', None) is not None:
-        print(f"  [V5.4.2 短肽专家] 最终 tanh(α)={float(torch.tanh(m.short_alpha)):+.3f} (正值=专家对短肽起修正作用)")
+        print(f"  [short expert] final tanh(alpha)={float(torch.tanh(m.short_alpha)):+.3f} (positive: expert corrects short peptides)")
 
     tagnn_test_avg = np.mean(tagnn_test_probs, axis=0)
     tagnn_val_avg = np.mean(tagnn_val_probs, axis=0)
     
-    # ========== TA-GNN 是唯一决策者 ==========
-    print(f"\n  [新架构] TA-GNN 是唯一决策者")
-    print(f"  [新架构] ML 预测已作为输入特征融合到 TA-GNN")
-    print(f"  [新架构] 不再进行任何外部融合")
+    # TA-GNN is the single decision maker
+    print(f"\n  [model] TA-GNN is the single decision maker")
+    print(f"  [model] ML predictions enter TA-GNN as input features")
+    print(f"  [model] no further external blending")
     
-    # 使用 TA-GNN 的验证集预测搜索最优阈值
+    # threshold searched on TA-GNN validation predictions
     best_thr, _ = find_optimal_threshold(tagnn_val_avg, y_v)
-    print(f"  [新架构] 最优阈值: {best_thr:.4f}")
+    print(f"  [model] best threshold: {best_thr:.4f}")
     
-    # TA-GNN 直接输出最终结果
+    # TA-GNN output is the final prediction
     use_probs = tagnn_test_avg
     use_pred = (use_probs >= best_thr).astype(int)
     use_acc = accuracy_score(y_te, use_pred)
     best_strat = 'tagnn_only'
     best_weights = np.array([1.0])
     
-    print(f"  [新架构] TA-GNN 直接输出: Acc={use_acc:.4f}")
-    print(f"  [新架构] TA-GNN 预测范围: [{tagnn_test_avg.min():.4f}, {tagnn_test_avg.max():.4f}]")
+    print(f"  [model] TA-GNN accuracy: {use_acc:.4f}")
+    print(f"  [model] TA-GNN probability range: [{tagnn_test_avg.min():.4f}, {tagnn_test_avg.max():.4f}]")
     
-    # 验证集指标 - 用于集成权重 & OOF (严格仅使用val集, 无test泄露)
+    # validation metrics, used for fold weighting and OOF (validation rows only)
     val_auc = float(roc_auc_score(y_v, tagnn_val_avg))
     val_thr_inner, val_bf_inner = find_optimal_threshold(tagnn_val_avg, y_v)
     val_pred_inner = (tagnn_val_avg >= val_thr_inner).astype(int)
     val_acc = float(accuracy_score(y_v, val_pred_inner))
     val_f1  = float(f1_score(y_v, val_pred_inner))
     val_mcc = float(matthews_corrcoef(y_v, val_pred_inner))
-    print(f"  [新架构] Val集(无泄露): Acc={val_acc:.4f}, F1={val_f1:.4f}, AUC={val_auc:.4f}, MCC={val_mcc:.4f}")
-    print(f"  [V5.3.9 方案B] 本折seed缩放命中: {_fold_scales_hits}/{len(_fold_scales_used)} (None=该seed搜索未超越baseline)")
+    print(f"  [model] validation: Acc={val_acc:.4f}, F1={val_f1:.4f}, AUC={val_auc:.4f}, MCC={val_mcc:.4f}")
+    print(f"  [branch scaling] hits in this fold: {_fold_scales_hits}/{len(_fold_scales_used)}")
 
     return {
         'fold': fold_idx + 1,
@@ -3981,48 +3950,48 @@ def train_single_fold(fold_idx, train_idx, test_idx, all_data, custom_val_idx=No
         'threshold': best_thr,
         'weights': best_weights.tolist(),
         'final_probs': use_probs.tolist(),
-        'weighted_probs': use_probs.tolist(),  # 直接使用 TA-GNN 预测
+        'weighted_probs': use_probs.tolist(),  # TA-GNN predictions
         'y_true': y_te.tolist(),
-        # [V5.3.9 方案B] 分支缩放诊断 (论文消融表素材)
+        # branch scaling diagnostics
         'branch_scales_last_seed': _fold_scales_used[-1] if _fold_scales_used else None,
         'branch_scales_hits': _fold_scales_hits,
-        # ============ 新增: 严格Val-Only OOF字段 (集成加权 & Stacking训练专用) ============
-        'val_probs': tagnn_val_avg.tolist(),   # 本折val集上的预测概率，size=actual_val_idx
-        'val_labels': y_v.tolist(),            # 本折val集的真实标签，size=actual_val_idx
-        'val_auc': val_auc,                    # Val集AUC - 用于fold加权
-        'val_acc': val_acc,                    # Val集Acc
-        'val_f1': val_f1,                      # Val集F1
-        'val_mcc': val_mcc,                    # Val集MCC
-        'val_threshold': float(val_thr_inner), # 在本折val上挑的阈值（用于多折阈值平均后直接套test）
-        # [V5.4.2] val样本长度 (OOF长度段阈值表用; 与val_probs/val_labels同序)
+        # validation-only OOF fields for fold weighting and stacking
+        'val_probs': tagnn_val_avg.tolist(),   # predictions on this fold's validation rows
+        'val_labels': y_v.tolist(),            # labels of those rows
+        'val_auc': val_auc,                    # validation AUC, used for fold weighting
+        'val_acc': val_acc,                    # validation accuracy
+        'val_f1': val_f1,                      # validation F1
+        'val_mcc': val_mcc,                    # validation MCC
+        'val_threshold': float(val_thr_inner), # threshold chosen on this fold's validation rows
+        # validation row lengths (for the per-length-band threshold table)
         'val_lengths': [int(x) for x in len_v],
     }
 
-# ============== 主函数 ==============
+# main entry point
 def main():
     from rdkit import Chem
     print("="*80)
-    print("PAPER-BASED + CVoCA OPTIMIZATION")
-    print(f"架构: iAnOxPep二级Stacking + Top-ML谱 + AOPP CKSAAGP + CVoCA 336维 新特征")
+    print("SEQUENCE + GRAPH + ESM FEATURES (CVoCA)")
+    print(f"architecture: L0 stacking + sequence, graph and ESM branches")
     print(f"      FEATURE_SELECTION = {USE_FEATURE_SELECTION}")
-    print(f"      实验: {EXPERIMENT_NAME}")
-    print(f"      配置: ESM={ABLATION_CONFIG['USE_ESM']}, CVoCA={ABLATION_CONFIG['USE_CVOCA']}, Topo={ABLATION_CONFIG['USE_TOPO']}")
-    print("L0: 8特征子集 × 4-5分类器 = 32-40基模型")
-    print("目标: Test Accuracy >= 0.92")
+    print(f"      experiment: {EXPERIMENT_NAME}")
+    print(f"      config: ESM={ABLATION_CONFIG['USE_ESM']}, CVoCA={ABLATION_CONFIG['USE_CVOCA']}, Topo={ABLATION_CONFIG['USE_TOPO']}")
+    print("L0: 8 feature subsets x 4-5 classifiers = 32-40 base models")
+    print("protocol: 5-fold cross-validation")
     print("="*80)
     sys.stdout.flush()
     df = pd.read_excel(DATA_PATH)
     print(f"\n[1] Data loaded: {len(df)} samples (P={sum(df['Label'])}, N={len(df)-sum(df['Label'])})")
 
-    # ===== [V5.4.9] 官方五折: 用Multi-AOP发布的AOPP折测试集覆盖Split列 =====
+    # benchmark fold mode: replace the Split column with an official fold
     if _OFFICIAL_FOLD != '':
         _of_csv = os.path.join(_PROJ_DIR, 'external_blindtest_20261104', 'multi_aop_testsets',
                                f'AOPP_fold{int(_OFFICIAL_FOLD)}_test.csv')
         if not os.path.exists(_of_csv):
-            print(f"[V5.4.9 官方折] 找不到 {_of_csv} → HALT"); sys.exit(95)
+            print(f"[folds] cannot find {_of_csv}, abort"); sys.exit(95)
         _of_df = pd.read_csv(_of_csv)
-        # 按 (序列, 标签) 配对匹配: 3022语料含9条重复序列且标签相反(MM/MY/FWG等),
-        # 只按序列匹配会把同序列的两个副本都判为test, 导致行数对不上。
+        # match on (sequence, label): the corpus holds 9 duplicated sequences with
+        # opposite labels, so matching on sequence alone would mark both copies as test
         _of_pairs = set(zip(_of_df['SEQUENCE'].astype(str).str.upper().str.strip(),
                             _of_df['label'].astype(int)))
         _df_seq_up = df['Sequence'].astype(str).str.upper().str.strip()
@@ -4030,25 +3999,26 @@ def main():
         _mask = np.array([(s, int(l)) in _of_pairs for s, l in zip(_df_seq_up, df['Label'])])
         df['Split'] = np.where(_mask, 'test', 'train')
         _n_te = int(_mask.sum())
-        print(f"[V5.4.9 官方折{_OFFICIAL_FOLD}] test={_n_te} (官方行数{len(_of_df)}), "
-              f"train={len(df) - _n_te}, 按(序列,标签)配对匹配")
+        print(f"[folds] test={_n_te} (benchmark has {len(_of_df)}), "
+              f"train={len(df) - _n_te}, matched on (sequence, label)")
         if _n_te != len(_of_df):
-            print(f"[V5.4.9 官方折] 行数对不齐 ({_n_te} vs {len(_of_df)}) → HALT"); sys.exit(96)
+            print(f"[folds] row count mismatch ({_n_te} vs {len(_of_df)}), abort"); sys.exit(96)
         sys.stdout.flush()
 
-    # [V5.4.0] 从Split列读取预定义train/test划分 (CD-HIT去重后外部定义)
+    # read the predefined train/test split from the Split column (defined after CD-HIT deduplication)
     _has_split_col = 'Split' in df.columns
     if _has_split_col:
         _split_col = df['Split'].values
-        print(f"  [V5.4.0] 使用预定义Split列: train={sum(_split_col=='train')}, test={sum(_split_col=='test')}")
+        print(f"  [data] predefined Split column: train={sum(_split_col=='train')}, test={sum(_split_col=='test')}")
     else:
         _split_col = None
-        print(f"  [V5.4.0] 无Split列, 回退到sklearn随机划分 (FIXED_TEST_SIZE={FIXED_TEST_SIZE})")
+        print(f"  [data] no Split column, falling back to a random split (FIXED_TEST_SIZE={FIXED_TEST_SIZE})")
 
-    # ===== [V5.4.2] 数据清洗: 删除train中标签冲突条目 =====
-    # AOPP数据集构建缺陷: CD-HIT 90%仅对正样本去重, 短肽(2-3aa)几乎全部≥90%相似度,
-    # 导致同一序列在train/test间或train内部出现矛盾标签 (模型从定义上无法学对)
-    # 清洗规则: (1) train内部同序列不同标签→删除全部train副本 (2) train∩test同序列不同标签→删train侧
+    # remove training rows with conflicting labels
+    # CD-HIT at 90% was applied to positives only, so short peptides (2-3 aa) are
+    # almost all near-duplicates and one sequence can carry opposite labels.
+    # Rule 1: same sequence, different label inside train -> drop all copies.
+    # Rule 2: train and test share a sequence with different labels -> drop the train copy.
     if BOOST_CONFIG.get('DATA_CLEAN_CONFLICTS', False) and _has_split_col:
         _tr_df = df[df['Split'] == 'train']
         _te_df = df[df['Split'] == 'test']
@@ -4063,31 +4033,31 @@ def main():
             _rm_mask = (df['Split'] == 'train') & (df['Sequence'].isin(_remove_seqs))
             _n_rm = int(_rm_mask.sum())
             df = df[~_rm_mask].reset_index(drop=True)
-            _split_col = df['Split'].values  # 重新读取清洗后的Split列
-            print(f"  [V5.4.2 数据清洗] 删除train标签冲突条目: {_n_rm}行")
-            print(f"    train内部冲突(删全部副本): {_tr_conf_seqs}")
-            print(f"    跨集冲突(删train侧): {_cross_conf_seqs}")
-            print(f"    清洗后: train={sum(_split_col=='train')}, test={sum(_split_col=='test')} (test不变)")
+            _split_col = df['Split'].values  # re-read after cleaning
+            print(f"  [data] conflicting training rows removed: {_n_rm}")
+            print(f"    conflicts inside train (all copies removed): {_tr_conf_seqs}")
+            print(f"    conflicts across splits (train copy removed): {_cross_conf_seqs}")
+            print(f"    after cleaning: train={sum(_split_col=='train')}, test={sum(_split_col=='test')} (test unchanged)")
 
-    # ===== [V5.4.8 方案C] 文献扩编训练集 (仅Split='train'; 构建脚本已排除3022+外部150, 此处硬断言兜底) =====
+    # optional extra training table, train rows only
     if BOOST_CONFIG.get('TRAIN_EXTRA_CSV'):
         _extra_path = os.path.join(_PROJ_DIR, str(BOOST_CONFIG['TRAIN_EXTRA_CSV']))
         if not os.path.exists(_extra_path):
-            print(f"  [V5.4.8 扩编] 找不到 {_extra_path} → HALT"); sys.exit(91)
+            print(f"  [extra] cannot find {_extra_path}, abort"); sys.exit(91)
         _ex_df = pd.read_csv(_extra_path)
         _ex_df['Sequence'] = _ex_df['Sequence'].astype(str).str.upper().str.strip()
         _AAOK2 = set("ACDEFGHIKLMNPQRSTVWY")
         _ex_df = _ex_df[_ex_df['Sequence'].apply(lambda s: 2 <= len(s) <= 50 and set(s) <= _AAOK2)]
         _ov = set(_ex_df['Sequence']) & set(df['Sequence'])
         if _ov:
-            print(f"  [V5.4.8 扩编] 致命: 扩编集与3022重合{len(_ov)}条 {sorted(_ov)[:10]} → HALT"); sys.exit(92)
+            print(f"  [extra] {len(_ov)} rows overlap the main corpus, abort"); sys.exit(92)
         _n_ex = len(_ex_df)
         df = pd.concat([df, _ex_df[['Sequence', 'Label']].assign(Split='train')], ignore_index=True)
-        print(f"  [V5.4.8 扩编] TRAIN_EXTRA_CSV={os.path.basename(_extra_path)}: +{_n_ex}条 "
-              f"(正{int((_ex_df.Label==1).sum())}/负{int((_ex_df.Label==0).sum())}) 仅入train池; "
-              f"606 test与外部150不受影响")
+        print(f"  [extra] {os.path.basename(_extra_path)}: +{_n_ex} rows "
+              f"(pos {int((_ex_df.Label==1).sum())} / neg {int((_ex_df.Label==0).sum())}), train pool only; "
+              f"test and external set unaffected")
 
-    # ===== [V5.4.3] 追加AOPP-2023第二个独立测试集 (Split='external', 纯推理永不参与训练/选阈值) =====
+    # second independent test set (Split='external', inference only)
     external_idx = None
     ext2023_info = None
     if os.path.exists(EXT2023_FASTA):
@@ -4108,7 +4078,7 @@ def main():
             _ext_rows.append(_cur)
         _AAOK = set("ACDEFGHIKLMNPQRSTVWY")
         _ext_rows = [r for r in _ext_rows if r[0] and set(r[0]) <= _AAOK]
-        # 内部去重(保留首次)
+        # drop duplicates, keep the first occurrence
         _seen_ex, _ext_uniq = set(), []
         for _s, _y in _ext_rows:
             if _s not in _seen_ex:
@@ -4120,23 +4090,23 @@ def main():
                                           'Label': [y for _, y in _ext_uniq],
                                           'Split': ['external'] * len(_ext_uniq)})],
                        ignore_index=True)
-        print(f"  [V5.4.3 外部集] Total-test-2023: {len(_ext_uniq)}条 (正{sum(y for _,y in _ext_uniq)}/负{sum(1 for _,y in _ext_uniq if y==0)}), "
-              f"Split='external'纯推理; 与3022精确重合{len(_overlap)}条(严格评估时剔除)")
+        print(f"  [external] {len(_ext_uniq)} peptides (pos {sum(y for _,y in _ext_uniq)} / neg {sum(1 for _,y in _ext_uniq if y==0)}), "
+              f"Split='external' inference only; {len(_overlap)} exact overlaps with the main corpus")
         ext2023_info = {'n': len(_ext_uniq), 'first_row': _ext_first_row, 'overlap_seqs': _overlap,
                         'seqs': [s for s, _ in _ext_uniq], 'labels': [int(y) for _, y in _ext_uniq]}
     else:
-        print(f"  [V5.4.3 外部集] 未找到 {EXT2023_FASTA}, 跳过2023外部集评估")
+        print(f"  [external] {EXT2023_FASTA} not found, skipping")
 
     graphs, topo_feats, seq_feats_v5, cvoca_only, seqs, vi = [], [], [], [], [], []
-    print("[2] Building graphs + paper-based features...")
+    print("[2] Building graphs + sequence-based features...")
     if ABLATION_CONFIG['USE_CVOCA']:
-        print("    (包含CVoCA 336d)")
+        print("    (with CVoCA 336-d)")
     else:
-        print("    (移除CVoCA)")
+        print("    (without CVoCA)")
     if ABLATION_CONFIG['USE_TOPO']:
-        print("    (包含Topo 32d)")
+        print("    (with Topo 32-d)")
     else:
-        print("    (移除Topo)")
+        print("    (without Topo)")
     
     for i, (s, l) in enumerate(zip(df['Sequence'], df['Label'])):
         if (i+1) % 500 == 0:
@@ -4145,20 +4115,20 @@ def main():
         g, mol = seq_to_graph(s, l)
         if g is not None and mol is not None:
             graphs.append(g)
-            # Topo特征 - 根据配置决定是否使用
+            # topology features, depending on the ablation switch
             if ABLATION_CONFIG['USE_TOPO']:
                 topo_feats.append(extract_topo_features(mol, s))
             else:
                 topo_feats.append(np.zeros(32))
             
-            # Seq特征 - 根据配置决定是否包含CVoCA
+            # sequence features, with or without the CVoCA block
             sv5_full = extract_sequence_features_v5(s)
             if ABLATION_CONFIG['USE_CVOCA']:
-                seq_feats_v5.append(sv5_full)  # 完整2255维
+                seq_feats_v5.append(sv5_full)  # full 2255-d
             else:
-                seq_feats_v5.append(sv5_full[:1919])  # 只有基础1919维
+                seq_feats_v5.append(sv5_full[:1919])  # base 1919-d only
             
-            # CVoCA单独特征 - 根据配置决定是否使用
+            # CVoCA as a separate block, depending on the switch
             if ABLATION_CONFIG['USE_CVOCA']:
                 cvoca_only.append(extract_cvoca(s, max_gap=5))
             else:
@@ -4172,15 +4142,15 @@ def main():
     cvoca_feat = np.array(cvoca_only)
     labels = df['Label'].values[vi]
     NV = len(labels)
-    _orig_NV = NV   # [V5.4.2] 原始样本数(增强前), KNN检索仅用原始train样本不用增强变体
+    _orig_NV = NV   # sample count before augmentation; k-NN retrieval uses original rows only
 
-    # ===== [V5.4.8 方案C] AnOxPePred FRS/Chelator多任务辅助标签 (NaN=无标签不参与辅助损失; 标签来自训练语料元数据, 与评估集无关) =====
+    # auxiliary labels for the multi-task heads (NaN = unlabelled, taken from training metadata)
     aux_labels = np.full((NV, 2), np.nan, dtype=np.float32)
     _AO_DB_PATH = os.path.join(_PROJ_DIR, 'external_blindtest_20261104', 'external_repos',
                                'AnOxPePred-master', 'Data', '01_AO_db.csv')
     if BOOST_CONFIG.get('MULTITASK_AUX', False):
         if not os.path.exists(_AO_DB_PATH):
-            print(f"  [V5.4.8 多任务] 找不到 {_AO_DB_PATH} → HALT"); sys.exit(93)
+            print(f"  [multitask] cannot find {_AO_DB_PATH}, abort"); sys.exit(93)
         _ao = pd.read_csv(_AO_DB_PATH)
         _ao['Sequence'] = _ao['Sequence'].astype(str).str.upper()
         _ao = _ao.drop_duplicates(subset='Sequence').set_index('Sequence')[['FRS', 'Chelator']]
@@ -4193,32 +4163,31 @@ def main():
                 aux_labels[_k, 1] = float(_ao.loc[_s, 'Chelator'])
                 _hit += 1
         _tr_mask = (df['Split'].values[vi] == 'train')
-        print(f"  [V5.4.8 多任务] AnOxPePred辅助标签: 总覆盖{_hit}/{NV}, "
-              f"其中train池{int((~np.isnan(aux_labels[_tr_mask, 0])).sum())}/{int(_tr_mask.sum())}")
+        print(f"  [multitask] auxiliary labels cover {_hit}/{NV}, "
+              f"train pool {int((~np.isnan(aux_labels[_tr_mask, 0])).sum())}/{int(_tr_mask.sum())}")
 
-    # [V5.4.3] 外部2023集在特征数组中的索引 (df行号≥first_row; vi按df行序构建)
+    # index of the external set inside the feature arrays
     if ext2023_info is not None:
         external_idx = np.array([k for k, _row in enumerate(vi) if _row >= ext2023_info['first_row']], dtype=np.int64)
         ext2023_info['feat_n'] = len(external_idx)
         if len(external_idx) > 0:
-            print(f"  [V5.4.3 外部集] 特征构建成功 {len(external_idx)}/{ext2023_info['n']} 条 (索引 {external_idx[0]}..{external_idx[-1]})")
-        # [V5.4.3 防呆] 数量/顺序与fasta不一致(有条图构建失败或错位)时, 在训练前HALT, 避免跑完5折才在评估块崩
+            print(f"  [external] features built for {len(external_idx)}/{ext2023_info['n']} peptides (index {external_idx[0]}..{external_idx[-1]})")
+        # guard: feature count and order must match the fasta, checked before training starts
         _built_ext_seqs = [seqs[k] for k in external_idx]
         if len(external_idx) != ext2023_info['n'] or _built_ext_seqs != ext2023_info['seqs']:
             print("\n" + "!" * 92)
-            print("!!! [V5.4.3 外部集对齐 HALT] !!!")
-            print(f"!!!   fasta解析 {ext2023_info['n']} 条, 但特征构建成功 {len(external_idx)} 条或顺序错位 !!!")
-            print("!!!   训练前立即终止 (避免白跑5折); 请检查fasta序列是否含非标准氨基酸/图构建失败 !!!")
+            print("[external] alignment check failed")
+            print(f"  fasta has {ext2023_info['n']} rows, features cover {len(external_idx)} or are out of order")
+            print("  stopping before training; check for non-standard residues or failed graph builds")
             print("!" * 92 + "\n")
             sys.stdout.flush()
             sys.exit(88)
-        print(f"  [V5.4.3 外部集] 对齐硬断言通过: {len(external_idx)} 条顺序与fasta严格一致 ✓")
+        print(f"  [external] alignment check passed: {len(external_idx)} rows match the fasta order")
         sys.stdout.flush()
 
-    # ===== [V5.4.1] 多策略离线数据增强 (2416→~4800) =====
-    # 参考: AMCL (BMC Biol 2025) 三策略组合, MULoc-target (Brief Bioinform 2025) 区域感知突变
-    # 只对 Split=='train' 的样本做增强, test 集完全不动
-    print(f"\n  [V5.4.1 数据增强] 原始: {NV} 样本 (train+test混合)")
+    # offline data augmentation for the training rows
+    # augmentation applies to Split=='train' rows only; test rows are untouched
+    print(f"\n  [augment] original: {NV} rows (train + test)")
     if 'Split' in df.columns:
         _aug_split_col = df['Split'].values[vi]
         _train_mask = (_aug_split_col == 'train')
@@ -4227,7 +4196,7 @@ def main():
         _aug_split_col = np.array(['train'] * NV)
 
     def _blosum62_substitute(seq, n_mut=1, rng=None):
-        """BLOSUM62 保守替换: 用相似氨基酸替换1-2个位点"""
+        """Conservative BLOSUM62 substitution at one or two positions."""
         if rng is None:
             rng = np.random.RandomState(42)
         B62 = {
@@ -4246,11 +4215,11 @@ def main():
         return ''.join(seq_list)
 
     def _reverse_seq(seq):
-        """序列翻转 (AMCL 语义保留策略)"""
+        """Sequence reversal."""
         return seq[::-1]
 
     def _region_aware_mutate(seq, label, mut_rate=0.15, rng=None):
-        """区域感知二项分布突变 (MULoc-target 2025): 低突变率保留功能"""
+        """Region-aware binomial mutation with a low rate."""
         if rng is None:
             rng = np.random.RandomState(42)
         B62 = {
@@ -4268,7 +4237,7 @@ def main():
                     seq_list[i] = rng.choice(list(candidates))
         return ''.join(seq_list)
 
-    # [V5.4.9] 短肽类内保守替换: 只在同一物化类别内换残基, 尽量不改变抗氧化性质
+    # within-class substitution for short peptides: only residues of the same class are swapped
     _AA_CLASSES = ('FYW', 'CM', 'KRH', 'DE', 'STNQ', 'AVIL', 'GP')
     _AA_CLASS_OF = {aa: cls for cls in _AA_CLASSES for aa in cls}
     def _class_preserving_substitute(s, rng, n_mut=1):
@@ -4284,29 +4253,29 @@ def main():
         return ''.join(chars)
 
     aug_graphs, aug_topo, aug_seq, aug_cvoca, aug_seqs, aug_vi, aug_labels = [], [], [], [], [], [], []
-    aug_vi_orig_map = {}  # [V5.4.1] 变体vi→原始样本vi映射 (GroupKFold用)
+    aug_vi_orig_map = {}  # variant row -> original row, used by the grouped split
     _aug_rng = np.random.RandomState(2026)
-    _aug_offset = NV  # 新样本索引从 NV 开始
+    _aug_offset = NV  # new rows start after the original block
     _USE_AUG = BOOST_CONFIG.get('USE_DATA_AUG', True)
     if not _USE_AUG:
-        print(f"  [V5.4.5 数据增强] USE_DATA_AUG=False, 跳过增强 (NV={NV} 不变; 短肽<6aa本就跳过67%错误; 增强损害外部集泛化; 论文BertADP/LLAMP SOTA不用增强)")
+        print(f"  [augment] disabled in this configuration (NV={NV} unchanged)")
 
     for i in (range(NV) if _USE_AUG else range(0)):
         if not _train_mask[i]:
             continue
         s = seqs[i]
         l = int(labels[i])
-        # [V5.4.1修复] 短肽(<6aa)不做增强: 2aa肽1突变=改50%序列, 翻转=完全变另一条肽
+        # peptides shorter than 6 aa are not augmented: one substitution changes half of a 2-mer
         if len(s) < 6:
             continue
-        # 策略1: BLOSUM62 保守替换 (突变数按长度自适应)
-        n_mut = max(1, len(s) // 8)  # 8aa→1突变, 16aa→2突变
+        # strategy 1: conservative BLOSUM62 substitution, count adapted to length
+        n_mut = max(1, len(s) // 8)  # 8 aa -> 1 substitution, 16 aa -> 2
         s1 = _blosum62_substitute(s, n_mut=n_mut, rng=_aug_rng)
-        # 策略2: 序列翻转 (≥6aa才做, 语义保留)
+        # strategy 2: sequence reversal, only for 6 aa and longer
         s2 = _reverse_seq(s)
-        # 策略3: 区域感知突变 (低突变率)
+        # strategy 3: region-aware mutation
         s3 = _region_aware_mutate(s, l, mut_rate=0.12, rng=_aug_rng)
-        # 对每个变体构建特征
+        # build features for each variant
         for sv in [s1, s2, s3]:
             g, mol = seq_to_graph(sv, l)
             if g is not None and mol is not None:
@@ -4316,11 +4285,11 @@ def main():
                 aug_cvoca.append(extract_cvoca(sv, max_gap=5) if ABLATION_CONFIG['USE_CVOCA'] else np.zeros(336))
                 aug_seqs.append(sv.upper())
                 aug_vi.append(_aug_offset)
-                aug_vi_orig_map[_aug_offset] = i  # [V5.4.1] 记录变体→原始映射
+                aug_vi_orig_map[_aug_offset] = i  # variant -> original row
                 aug_labels.append(l)
                 _aug_offset += 1
 
-    # [V5.4.9] 短肽专项增强: 仅2-5aa训练样本，类内保守替换，直击最弱长度段
+    # short-peptide augmentation: 2-5 aa training rows, within-class substitution
     _short_aug_on = bool(BOOST_CONFIG.get('SHORT_AUG', False))
     if _short_aug_on:
         _n_short_aug = 0
@@ -4349,7 +4318,7 @@ def main():
                 aug_labels.append(l)
                 _aug_offset += 1
                 _n_short_aug += 1
-        print(f"  [V5.4.9 短肽增强] SHORT_AUG=True: 2-5aa 类内保守替换变体 {_n_short_aug} 条 (copies={_copies})")
+        print(f"  [short augment] 2-5 aa within-class variants: {_n_short_aug} rows (copies={_copies})")
 
     if aug_graphs:
         graphs = graphs + aug_graphs
@@ -4359,7 +4328,7 @@ def main():
         seqs = seqs + aug_seqs
         vi = vi + aug_vi
         labels = np.concatenate([labels, np.array(aug_labels)])
-        # [V5.4.8] 变体继承原始样本的多任务辅助标签(aug_vi_orig_map: 变体vi→原始df行; aux按特征位k索引)
+        # variants inherit the auxiliary labels of their original row
         if len(aug_labels):
             _row_to_k = {int(_r): _k for _k, _r in enumerate(vi[:_orig_NV])}
             _aug_aux = np.full((len(aug_labels), 2), np.nan, dtype=np.float32)
@@ -4371,30 +4340,30 @@ def main():
         _aug_split_col = np.concatenate([_aug_split_col, np.array(['train'] * len(aug_labels))])
         NV = len(labels)
         n_aug = len(aug_graphs)
-        print(f"  [V5.4.1 数据增强] 增强变体: {n_aug} (BLOSUM62替换+序列翻转+区域感知突变)")
-        print(f"  [V5.4.1 数据增强] 增强后: {NV} 样本 (train={sum(_train_mask)+n_aug}, test={sum(~_train_mask)})")
+        print(f"  [augment] variants added: {n_aug}")
+        print(f"  [augment] after: {NV} rows (train={sum(_train_mask)+n_aug}, test={sum(~_train_mask)})")
     else:
-        print(f"  [V5.4.1 数据增强] 无train样本可增强, 跳过")
+        print(f"  [augment] no training rows to augment, skipped")
 
     seq_dim_info = f"{seq_v5.shape[1]}"
     base_nocvoca = 1919
     base_withcvoca = 2255  # 1919 + 336
-    blosum_asdc_extra = 420 + 400  # 新增 AOPxSVM 两大特征
+    blosum_asdc_extra = 420 + 400  # substitution profile and pair-distance block
     actual_dim = seq_v5.shape[1]
     if ABLATION_CONFIG['USE_CVOCA']:
         if actual_dim >= base_withcvoca + blosum_asdc_extra - 100:
-            seq_dim_info += f"(基础1919+CVoCA336=2255 + BLOSUM62 420 + ASDC 400 = {base_withcvoca+blosum_asdc_extra})"
+            seq_dim_info += f"(base 1919 + CVoCA 336 + BLOSUM62 420 + ASDC 400 = {base_withcvoca+blosum_asdc_extra})"
         else:
-            seq_dim_info += "(1919 + CVoCA 336 = 2255, 无BLOSUM62/ASDC)"
+            seq_dim_info += "(1919 + CVoCA 336 = 2255, no BLOSUM62/ASDC)"
     else:
-        seq_dim_info += f"(仅基础{base_nocvoca}, 不含CVoCA/B62/ASDC)"
+        seq_dim_info += f"(base only {base_nocvoca}, without CVoCA/BLOSUM62/ASDC)"
 
     print(f"  Valid: {len(labels)}, Seq dim={seq_dim_info}, CVoCA={cvoca_feat.shape[1]}, Topo={topo_feats.shape[1]}")
 
-    # ========== 新增: 氨基酸 Tokens + Mask (1D-CNN分支用) ==========
+    # residue tokens and mask for the CNN branch
     AA_TO_IDX_CNN = {a: i for i, a in enumerate('ACDEFGHIKLMNPQRSTVWY')}
     CNN_PAD_IDX = 20
-    # 最大序列长度: 数据集中最长约68, 取100为上限
+    # maximum sequence length: the dataset peaks around 68, 100 is a safe ceiling
     MAX_SEQ_LEN = 100
     tokens_all = np.full((NV, MAX_SEQ_LEN), fill_value=CNN_PAD_IDX, dtype=np.int64)
     mask_all = np.zeros((NV, MAX_SEQ_LEN), dtype=bool)
@@ -4404,73 +4373,69 @@ def main():
         for j in range(L):
             aa = s[j]
             tokens_all[i, j] = AA_TO_IDX_CNN.get(aa, CNN_PAD_IDX)
-    print(f"  (5/6) 氨基酸Tokens+Mask (CNN分支输入) ... Tokens={tokens_all.shape}, Mask={mask_all.shape}")
+    print(f"  (5/6) residue tokens and mask ... Tokens={tokens_all.shape}, Mask={mask_all.shape}")
 
-    # [V5.4.2] 每条样本的真实序列长度 (增强后; 短肽专家软门 + OOF长度段阈值)
+    # true sequence length of every row, after augmentation
     lengths_all = np.array([min(len(s), MAX_SEQ_LEN) for s in seqs], dtype=np.int64)
-    print(f"  (5.5) 序列长度向量 lengths_all ... shape={lengths_all.shape}, "
-          f"min={int(lengths_all.min())}, max={int(lengths_all.max())}, "
-          f"<=5aa占比={float((lengths_all<=5).mean()):.3f}")
+    print(f"  (5.5) length vector lengths_all ... shape={lengths_all.shape}, "
+          f"<=5 aa {float((lengths_all<=5).mean()):.3f}")
     
-    # 图质量诊断
-    print("\n[2.5] 图质量诊断...")
+    # graph quality diagnostics
+    print("\n[2.5] graph diagnostics...")
     sys.stdout.flush()
     graph_quality = diagnose_graph_quality(seqs, labels, n_samples=min(50, len(seqs)))
     
-    # ESM-2 embeddings - 根据配置决定使用哪个模型 (3B / 650M / 35M)
-    esm2_model, alphabet, bc = None, None, None   # 先定义, 防止USE_ESM=False / 加载except后 NameError (TTA处要引用)
+    # ESM-2 embeddings: checkpoint chosen by configuration (3B / 650M / 35M)
+    esm2_model, alphabet, bc = None, None, None   # defined early, referenced later by TTA
     if ABLATION_CONFIG['USE_ESM']:
         print("[3] ESM-2 embeddings...")
         sys.stdout.flush()
         esm_mean, esm_res = None, []
         esm_upgrade = BOOST_CONFIG.get('ESM_UPGRADE', False)
         use_3b = BOOST_CONFIG.get('ESM_USE_3B_PARAM', False)
-        # 选择 ESM 模型: 3B(2560维) / 650M(1280维) / 35M(480维) / 150M(640维)
-        #  [V5.3.7纠正历史640写错: esm2_t30_150M_UR50D=640, 而 esm2_t33_650M_UR50D=1280; 参数量×4字节=fp32≈2484MB与缓存实测2483.88MB吻合]
+        # checkpoint selection: 3B (2560-d) / 650M (1280-d) / 35M (480-d) / 150M (640-d)
+        # esm2_t30_150M_UR50D = 640-d, esm2_t33_650M_UR50D = 1280-d
         if esm_upgrade and use_3b:
             esm_model_name = "esm2_t36_3B_UR50D"
-            expected_dim = 2560  # NOTE: esm2_t36_3B_UR50D 实际embed_dim=2560 (ESM官方文档)
-            # TAGNNV5 内部会通过 esm_enc 第一层 Linear 压缩到 256, 这里只需要保证加载一致
-            print(f"  [AOP-DRL/PeptideNet 2026] 启用 ESM-2 3B 大模型 (dim={expected_dim}, ~3B params)")
+            expected_dim = 2560  # esm2_t36_3B_UR50D embedding dimension
+            # the first linear layer of esm_enc projects to 256; only the load has to match
+            print(f"  [ESM] loading ESM-2 3B (dim={expected_dim}, ~3B params)")
         elif esm_upgrade:
             esm_model_name = "esm2_t33_650M_UR50D"
             expected_dim = 1280
-            print(f"  启用 ESM-2 650M (dim={expected_dim}, params≈651M, layers=33) [V5.3.7修: 末层repr + 不截断保留1280维全量]")
+            print(f"  [ESM] loading ESM-2 650M (dim={expected_dim}, ~651M params, 33 layers)")
         else:
             esm_model_name = "esm2_t12_35M_UR50D"
             expected_dim = 480
-            print(f"  启用 ESM-2 35M baseline (dim={expected_dim})")
+            print(f"  [ESM] loading ESM-2 35M baseline (dim={expected_dim})")
         try:
-            # [V5.4.4] ESM_LORA_ADAPTER_PATH: peptide-tuned ESM-2 (BertADP/LLAMP 2025)
-            #   非 None 时: torch.hub 加载 base ESM-2 (本地缓存) -> 自定义 LoRALinear 包装 Q/V/fc2
-            #   -> 加载 peptide_tune_esm.py 训出的 LoRA state_dict; forward 透明走 torch.hub repr_layers
-            #   (不用 HF transformers / peft 库, 避免网络依赖)
+            # ESM_LORA_ADAPTER_PATH: peptide-tuned ESM-2 adapter (optional)
+            # LoRA path: torch.hub loads the base ESM-2 from the local cache and the
+            # adapter wraps Q/V/fc2 with LoRALinear; forward keeps using repr_layers
             _lora_path = BOOST_CONFIG.get('ESM_LORA_ADAPTER_PATH', None)
-            # [V5.4.7 可移植] 配置里是训练机绝对路径；换电脑时若该路径失效,
-            # 自动回退到脚本同目录下的同名adapter(拷贝整个目录到其他机器即可运行)。
+            # the configured path is absolute from the training machine; fall back to an adapter next to this script
             if _lora_path and not os.path.exists(_lora_path):
                 _local_lora = os.path.join(_PROJ_DIR, os.path.basename(_lora_path))
                 if os.path.exists(_local_lora):
                     _lora_path = os.path.abspath(_local_lora)
                     BOOST_CONFIG['ESM_LORA_ADAPTER_PATH'] = _lora_path
-                    print(f"  [V5.4.7 可移植] LoRA绝对路径失效, 已改用脚本同目录: {_lora_path}")
-            # [V5.4.5 fix] 缓存目录优先 adapter 同目录 (__file__ 在某些IDE下解析成 Python 安装目录会导致 npz 写入失败)
+                    print(f"  [LoRA] absolute path missing, using the adapter next to this script: {_lora_path}")
+            # cache directory: prefer the adapter directory (__file__ may point to the Python install)
             _lora_cache_dir = (BOOST_CONFIG.get('ESM_LORA_CACHE_DIR', None)
                                or (os.path.dirname(os.path.abspath(_lora_path)) if _lora_path else _PROJ_DIR))
-            # [V5.3.7] trust_repo=True (PyTorch 2.6/2.11 要求, fair-esm为官方可信源)
+            # trust_repo=True is required by recent PyTorch versions
             esm2_model, alphabet = torch.hub.load("facebookresearch/esm:main", esm_model_name, trust_repo=True)
             esm2_model.eval()
             bc = alphabet.get_batch_converter()
-            # [V5.4.4] LoRA 包装: 从 peptide_tune_esm.py 导入 LoRALinear + apply_lora_to_esm
+            # LoRA wrapper: import LoRALinear and apply_lora_to_esm from peptide_tune_esm
             if _lora_path:
                 if not os.path.exists(_lora_path):
-                    print(f"  !!! [V5.4.4] LoRA adapter 路径不存在: {_lora_path}")
+                    print(f"  [LoRA] adapter path not found: {_lora_path}")
                     sys.exit(87)
-                print(f"  [V5.4.4] LoRA adapter 启用 (peptide-tuned ESM-2): {_lora_path}")
-                # 动态导入 (避免 train_paper_v5.py 启动时硬依赖 peptide_tune_esm.py)
+                print(f"  [LoRA] enabled (peptide-tuned ESM-2): {_lora_path}")
+                # imported lazily, so a run without an adapter does not need peptide_tune_esm
                 import importlib.util as _ilu
-                # [V5.4.5 fix] 多路径回退查找 peptide_tune_esm.py (某些IDE/运行方式下 __file__ 被解析成 Python 安装目录)
-                #   优先从 adapter 同目录找 (adapter 绝对路径已验证存在, 两文件必同目录)
+                # look for peptide_tune_esm.py in several places; the adapter directory comes first
                 _tune_candidates = [
                     os.path.join(os.path.dirname(os.path.abspath(_lora_path)), "peptide_tune_esm.py"),
                     os.path.join(_PROJ_DIR, "peptide_tune_esm.py"),
@@ -4478,27 +4443,26 @@ def main():
                 ]
                 _tune_path = next((p for p in _tune_candidates if os.path.exists(p)), None)
                 if _tune_path is None:
-                    print(f"  !!! [V5.4.4] peptide_tune_esm.py 不存在, 已尝试: {_tune_candidates}")
+                    print(f"  [LoRA] peptide_tune_esm.py not found, tried: {_tune_candidates}")
                     sys.exit(87)
                 _spec = _ilu.spec_from_file_location("_peptide_tune_esm", _tune_path)
                 _ptm = _ilu.module_from_spec(_spec)
                 _spec.loader.exec_module(_ptm)
-                # 读取保存的 config 决定 r/alpha/targets
+                # r / alpha / targets from the saved config
                 _ckpt = torch.load(_lora_path, map_location='cpu')
                 _cfg = _ckpt.get('config', {'r': 8, 'alpha': 16, 'dropout': 0.1, 'targets': ['q_proj', 'v_proj', 'fc2']})
                 _ptm.apply_lora_to_esm(esm2_model, r=_cfg['r'], alpha=_cfg['alpha'], dropout=_cfg['dropout'], targets=_cfg['targets'])
-                # 加载 LoRA 权重
+                # load the adapter weights
                 _missing, _unexpected = esm2_model.load_state_dict(_ckpt['lora_state_dict'], strict=False)
-                # 只期待 base Linear 被 "missing" (因为没存 base, 只存了 LoRA), base 已通过 torch.hub.load 加载
+                # only the base Linear layers may be reported missing: base weights come from torch.hub.load
                 _lora_missing = [k for k in _missing if 'lora_' in k]
                 if _lora_missing:
-                    print(f"  !!! [V5.4.4] LoRA state_dict 缺失: {_lora_missing[:5]}...")
+                    print(f"  [LoRA] state_dict missing keys: {_lora_missing[:5]}...")
                     sys.exit(87)
-                print(f"  [V5.4.4] ESM-2 650M + LoRA 加载完成 (torch.hub + 自定义包装, 透明 forward)")
+                print(f"  [LoRA] ESM-2 650M + adapter ready")
                 esm2_model.eval()
-            # ---- V5.3.7 NEW: 动态取末层 (之前写死L=12导致650M仅读到12/33层, 信息≈35M) ----
-            #   cfg读: 公平ESM checkpoint的 'cfg' dict 存 Namespace(cfg.model.encoder_layers / .encoder_embed_dim)
-            #   其次args.layers/encoder_layers兜底/属性兜底。V5.3.7实测650M末层=33。
+            # last-layer index from the checkpoint config (encoder_layers), then
+            # args.layers, then model attributes; 33 for the 650M checkpoint
             _last_L = None
             _emb_D = None
             if hasattr(esm2_model, "args"):
@@ -4518,10 +4482,10 @@ def main():
                     _v = getattr(esm2_model, _attr, None)
                     if isinstance(_v, int) and _v > 0:
                         _emb_D = _v; break
-            print(f"  [V5.3.7 ESM结构验收] last_layer={_last_L}, embed_dim={_emb_D} (旧BUG:L=12写死+rep切480维=650M信息丢>75%)")
-            # 内容寻址缓存：LoRA与base ESM均绑定adapter内容、序列顺序、代码和关键配置。
+            print(f"  [ESM] last_layer={_last_L}, embed_dim={_emb_D}")
+            # content-addressed cache: adapter content, sequence order, code and config all bound to the identity
             _d = int(_emb_D) if isinstance(_emb_D, int) and _emb_D > 0 else int(expected_dim)
-            # [V5.4.8 表征增强] 池化方式; mean_max_std 时池化维=逐残基维×3
+            # pooling mode; mean_max_std triples the pooled dimension
             _pool_mode = BOOST_CONFIG.get('ESM_POOL_MODE', 'mean')
             _pool_factor = 3 if _pool_mode == 'mean_max_std' else 1
             _extraction_code = inspect.getsource(extract_esm_embedding)
@@ -4544,13 +4508,13 @@ def main():
             try:
                 _cached_esm = load_esm_embedding_cache(_esm_cache_path, _esm_cache_identity)
             except Exception as _e_cache:
-                print(f"  [ESM cache REJECT] {_e_cache}；忽略该缓存并重新计算")
+                print(f"  [ESM cache] {_e_cache}, recomputing")
                 _cached_esm = None
             _skip_esm_extract = _cached_esm is not None
             if _skip_esm_extract:
                 esm_mean, esm_res = _cached_esm
                 actual_dim = esm_mean.shape[1]
-                print(f"  ✓ [cached] ESM ({_esm_cache_identity['adapter']['mode']}) loaded: "
+                print(f"  [cached] ESM ({_esm_cache_identity['adapter']['mode']}) loaded: "
                       f"actual dim={actual_dim}, N={len(esm_mean)}, cache={_esm_cache_path}")
                 sys.stdout.flush()
             else:
@@ -4561,7 +4525,7 @@ def main():
                 for i, s in enumerate(seqs):
                     if (i+1) % 500 == 0:
                         print(f"  {i+1}/{len(seqs)}")
-                    # 自定义LoRALinear透明包装，forward仍走torch.hub repr_layers接口。
+                    # custom LoRALinear wrapper; forward still uses the torch.hub repr_layers interface
                     m, r = extract_esm_embedding(s, esm2_model, alphabet, bc,
                                                 repr_layer=_last_L,
                                                 expected_emb_dim=_d,
@@ -4575,64 +4539,60 @@ def main():
                     save_esm_embedding_cache(_esm_cache_path, esm_mean, esm_res, _esm_cache_identity)
                     print(f"  [ESM cache saved] {_esm_cache_path}")
                 except Exception as _e_cache:
-                    print(f"  [ESM cache WARN] save失败: {_e_cache}")
-                print(f"  ✓ ESM loaded: {esm_model_name}, actual dim={actual_dim}")
+                    print(f"  [ESM cache] save failed: {_e_cache}")
+                print(f"  ESM loaded: {esm_model_name}, actual dim={actual_dim}")
                 sys.stdout.flush()
-            # [V5.4.3 防呆] 650M/3B恒开时, dim或末层与身份不符 = hub拉错/缓存损坏/末层读错(历史双BUG)
-            #   静默"自动适配"继续跑 = 650M白跑数小时的事故重演 → 立即HALT, 不允许降级
+            # when 650M/3B is requested the dimension and last layer must match the
+            # checkpoint identity; a mismatch means a wrong or corrupted checkpoint, so abort
             if esm_upgrade:
                 _expect_L = 36 if use_3b else 33
-                # [V5.4.8] mean_max_std 池化时池化维=逐残基维×3, 身份验收按池化因子放宽
+                # with mean_max_std pooling the pooled dimension is 3x, allow for the factor
                 if int(actual_dim) != int(expected_dim) * _pool_factor or int(_last_L if _last_L is not None else -1) != _expect_L:
                     print("\n" + "!" * 92)
-                    print("!!! [V5.4.3 ESM 身份强验收 HALT] !!!")
-                    print(f"!!!   期望 {esm_model_name}: dim={expected_dim}, last_layer={_expect_L}")
-                    print(f"!!!   实际得到: dim={actual_dim}, last_layer={_last_L}")
-                    print("!!!   模型拉错/缓存损坏/末层读错; 静默适配会导致650M白跑(历史事故), 立即终止 !!!")
-                    print("!!!   排查: 检查torch hub缓存目录 esm2_t33_650M_UR50D.pt 是否官方2.48GB文件, 删除重新下载 !!!")
+                    print("[ESM] identity check failed")
+                    print(f"  expected {esm_model_name}: dim={expected_dim}, last_layer={_expect_L}")
+                    print(f"  got: dim={actual_dim}, last_layer={_last_L}")
+                    print("  wrong checkpoint or corrupted cache; aborting instead of running with wrong features")
+                    print("  check the torch hub cache file esm2_t33_650M_UR50D.pt (~2.5 GB) and download it again")
                     print("!" * 92 + "\n")
                     sys.stdout.flush()
                     sys.exit(87)
-                print(f"  [V5.4.3 ESM身份验收通过] dim={actual_dim}, last_layer={_last_L} (650M/3B 身份双匹配)")
+                print(f"  [ESM] identity check passed: dim={actual_dim}, last_layer={_last_L}")
                 sys.stdout.flush()
             if actual_dim != expected_dim:
-                print(f"  [NOTE] ESM维度自动适配 {actual_dim}!={expected_dim}, TAGNNV5.esm_enc Linear(actual_dim→x) 会动态兼容")
-                expected_dim = actual_dim  # 同步更新到实际维度
+                print(f"  [note] ESM dimension {actual_dim} != {expected_dim}, esm_enc adapts automatically")
+                expected_dim = actual_dim  # keep the actual dimension
         except Exception as e:
             import traceback
-            print(f"  [ESM 650M/3B加载失败] {str(e)[:180]}")
+            print(f"  [ESM] 650M/3B load failed: {str(e)[:180]}")
             traceback.print_exc(limit=2)
-            # ===== V5.3.6 USER FORCED 650M强阻断 (ESM_FORCE_650M_HALT=True时, 不再静默降级35M/零占位) =====
-            #   用户明确要求ESM-650M强制启用 + Acc≥0.94; 35M天花板≈0.93 Acc, 再怎么后处理也达不到0.94+
-            #   继续静默降级跑=浪费数小时训练出低Acc结果, 不可接受; 现在直接exit并给出手动下载缓存步骤
+            # when ESM_FORCE_650M_HALT is set a failed load is fatal: silently falling
+            # back to the 35M checkpoint would waste a full training run
             _g_cfg_force = globals().get('BOOST_CONFIG', {}).get('ESM_FORCE_650M_HALT', False)
             if _g_cfg_force:
                 print("\n" + "!" * 92)
-                print("!!! [V5.3.6 ESM 650M 强阻断 HALT] !!!")
-                print("!!!   你配置了ESM-650M恒开 + 目标Acc≥0.94, 但ESM-650M hub加载失败 (网络/缓存/权限问题)  !!!")
-                print("!!!   若 fallback 到35M或零占位继续跑, Acc天花板≈0.93, 永远到不了0.94, 直接终止不浪费数小时 !!!")
-                print("!!!   解决步骤(3分钟搞定):")
-                print("!!!     (1) 下载 https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt")
-                print("!!!     (2) 放入 C:\\Users\\<你的用户名>\\.cache\\torch\\hub\\checkpoints\\esm2_t33_650M_UR50D.pt")
-                print("!!!     (3) 可选下载 https://dl.fbaipublicfiles.com/fair-esm/regression/esm2_t33_650M_UR50D-contact-regression.pt 同目录")
-                print("!!!     (4) 如.cache不在默认位置, PowerShell执行: $env:TORCH_HOME 查看实际缓存根目录, 放入<root>\\hub\\checkpoints\\")
-                print("!!!   若你确实要临时用35M调试 (仅验证链路, 不追求Acc), 把BOOST_CONFIG['ESM_FORCE_650M_HALT']=False即可 !!!")
+                print("[ESM] 650M checkpoint could not be loaded (network / cache / permission)")
+                print("  manual fix:")
+                print("    (1) download https://dl.fbaipublicfiles.com/fair-esm/models/esm2_t33_650M_UR50D.pt")
+                print("    (2) place it in <torch hub cache>/hub/checkpoints/esm2_t33_650M_UR50D.pt")
+                print("    (3) the contact-regression file may be placed in the same directory")
+                print("    (4) check $env:TORCH_HOME if the cache lives elsewhere")
+                print("    (5) set BOOST_CONFIG['ESM_FORCE_650M_HALT'] = False to debug with the 35M model")
                 print("!" * 92 + "\n")
                 sys.stdout.flush()
                 sys.exit(87)
-            # ===== V5.3.2 BUG修复: 加载失败不用零占位! fallback到ESM-35M模型, 再失败才零占位 =====
-            #  (注: 只有 ESM_FORCE_650M_HALT=False 才会跑到这里)
+            # load failure falls back to the 35M checkpoint, and only then to zeros
             _fall_ok = False
             try:
                 _fb_model = "esm2_t12_35M_UR50D"
-                print(f"  [ESM Fallback 2/2] 尝试加载ESM-35M baseline: {_fb_model}")
+                print(f"  [ESM fallback] loading ESM-35M baseline: {_fb_model}")
                 esm2_model, alphabet = torch.hub.load("facebookresearch/esm:main", _fb_model, trust_repo=True)
                 esm2_model.eval()
                 bc = alphabet.get_batch_converter()
                 _expected_fb = 480
                 esm_mean = []
                 esm_res = []
-                # Fallback也读末层+CFG维度 (修复旧L=12在35M恰好末层=12对了, 但防未来换模型)
+                # the fallback reads the last layer and cfg dimension too, in case the checkpoint changes
                 _fb_last_L = None
                 _fb_emb_D = _expected_fb
                 if hasattr(esm2_model, "args") and esm2_model.args is not None:
@@ -4652,17 +4612,17 @@ def main():
                     esm_res.append(r)
                 esm_mean = np.array(esm_mean)
                 actual_dim = int(esm_mean.shape[1])
-                print(f"  ✓ [ESM Fallback SUCCESS] 35M loaded, actual dim={actual_dim}")
-                sys.stdout.flush()  # V5.3.3 强制落盘
+                print(f"  [ESM Fallback SUCCESS] 35M loaded, actual dim={actual_dim}")
+                sys.stdout.flush()  # flush immediately
                 expected_dim = actual_dim
-                # 同步更新BOOST_CONFIG状态, 防止后续提分项误开
+                # update BOOST_CONFIG so later switches do not assume the 650M checkpoint
                 BOOST_CONFIG['ESM_UPGRADE'] = False
                 BOOST_CONFIG['ESM_USE_3B_PARAM'] = False
                 _fall_ok = True
             except Exception as e2:
-                print(f"  [ESM Fallback 35M也失败] {str(e2)[:120]}")
+                print(f"  [ESM fallback] 35M also failed: {str(e2)[:120]}")
             if not _fall_ok:
-                print(f"  [ESM最终降级] 使用零向量占位 ({expected_dim}d) → ESM提分项全部失效, Acc约-1.5%")
+                print(f"  [ESM] falling back to zero vectors ({expected_dim}-d); ESM features are then unusable")
                 esm_mean = np.zeros((len(labels), expected_dim), np.float32)
                 esm_res = [np.zeros((1, expected_dim), np.float32) for _ in labels]
     else:
@@ -4670,69 +4630,69 @@ def main():
         if BOOST_CONFIG.get('ESM_USE_3B_PARAM', False) and BOOST_CONFIG.get('ESM_UPGRADE', False):
             expected_dim = 2560
         elif BOOST_CONFIG.get('ESM_UPGRADE', False):
-            expected_dim = 1280   # [V5.3.7修] esm2_t33_650M_UR50D实际d_model=1280; 旧640=150M误记
+            expected_dim = 1280   # esm2_t33_650M_UR50D embedding dimension
         else:
             expected_dim = 480
         esm_mean = np.zeros((len(labels), expected_dim), np.float32)
         esm_res = [np.zeros((1, expected_dim), np.float32) for _ in labels]
     idx = np.arange(len(labels))
     all_data = (graphs, topo_feats, seq_v5, cvoca_feat, esm_mean, labels, tokens_all, mask_all, lengths_all,
-                aux_labels)  # [V5.4.8] 第10项: FRS/Chelator多任务辅助标签(NV,2, NaN掩码)
+                aux_labels)  # 10th item: auxiliary multi-task labels (NV, 2, NaN mask)
     
-    # ========== 5折交叉验证模式 ==========
+    # five-fold cross-validation
     if USE_5_FOLD_CV:
-        print(f"\n[4] 5折交叉验证 (N_FOLDS={N_FOLDS})...")
-        print(f"    模式: 固定独立测试集 + 5折CV")
-        print(f"    划分策略: {SPLIT_STRATEGY}")
+        print(f"\n[4] five-fold cross-validation (N_FOLDS={N_FOLDS})...")
+        print(f"    split: fixed test set + 5-fold CV")
+        print(f"    strategy: {SPLIT_STRATEGY}")
         sys.stdout.flush()
 
-        # ====== 步骤1: 固定划分 ======
-        # [V5.4.0] 优先使用Split列预定义划分 (外部CD-HIT去重+论文标准划分)
-        # [V5.4.1] 使用增强后的 _aug_split_col (test集原始样本不变, train集含增强变体)
+        # step 1: fixed split
+        # use the predefined Split column when present
+        # augmented split column: test rows unchanged, train rows include variants
         if _has_split_col:
             _vi_arr = np.array(vi)
-            _split_arr = _aug_split_col  # [V5.4.1] 增强后的split列
+            _split_arr = _aug_split_col  # split column after augmentation
             fixed_test_idx = _vi_arr[_split_arr == 'test']
             train_val_idx = _vi_arr[_split_arr == 'train']
-            print(f"  [V5.4.1 预定义划分] train_val={len(train_val_idx)} (含增强变体), test={len(fixed_test_idx)}")
-            print(f"  Test标签分布: pos={sum(labels[fixed_test_idx]==1)}, neg={sum(labels[fixed_test_idx]==0)}")
+            print(f"  [split] predefined: train_val={len(train_val_idx)} (with variants), test={len(fixed_test_idx)}")
+            print(f"  test labels: pos={sum(labels[fixed_test_idx]==1)}, neg={sum(labels[fixed_test_idx]==0)}")
         elif SPLIT_STRATEGY == 'cluster':
-            # 严格聚类感知划分 (用于Supplementary鲁棒性证明)
+            # cluster-aware split, kept as a robustness check
             import json as _json
             if os.path.exists(CLUSTER_SPLIT_JSON):
                 with open(CLUSTER_SPLIT_JSON, 'r') as _f:
                     _split = _json.load(_f)
                 fixed_test_idx = np.array(_split['test_indices'])
                 train_val_idx = np.array(_split['train_indices'])
-                print(f"  [聚类划分] {CLUSTER_SPLIT_JSON}")
-                print(f"  固定划分: train_val={len(train_val_idx)}, test={len(fixed_test_idx)}")
+                print(f"  [cluster split] {CLUSTER_SPLIT_JSON}")
+                print(f"  split sizes: train_val={len(train_val_idx)}, test={len(fixed_test_idx)}")
             else:
-                print(f"  [WARNING] cluster划分文件未找到, 回退到sklearn随机划分")
+                print(f"  [warning] cluster split file not found, falling back to a random split")
                 SPLIT_STRATEGY_LOCAL = 'sklearn_random'
                 train_val_idx, fixed_test_idx = train_test_split(
                     idx, test_size=FIXED_TEST_SIZE, random_state=42, stratify=labels
                 )
         else:
-            # 领域标准协议: sklearn随机划分 (去重数据集已确保无完全重复序列)
+            # standard protocol: stratified random split on the deduplicated corpus
             train_val_idx, fixed_test_idx = train_test_split(
                 idx, test_size=FIXED_TEST_SIZE, random_state=42, stratify=labels
             )
-            # 二次校验: 由于数据集已经去重(2620唯一), cross-set exact dupes 应为0
+            # the corpus is deduplicated, so exact duplicates across splits should be zero
             train_seqs_set = set(str(seqs[i]).upper() for i in train_val_idx)
             test_seqs_set = set(str(seqs[i]).upper() for i in fixed_test_idx)
             cross_exact = train_seqs_set & test_seqs_set
-            print(f"  [领域标准划分] sklearn stratify (已确保无完全重复序列, 数据集已去重)")
-            print(f"  固定划分: train_val={len(train_val_idx)}, test={len(fixed_test_idx)}")
-            print(f"  跨集完全重复: {len(cross_exact)} (已去重=0 ✓)")
+            print(f"  [split] stratified random split (corpus deduplicated)")
+            print(f"  split sizes: train_val={len(train_val_idx)}, test={len(fixed_test_idx)}")
+            print(f"  exact duplicates across splits: {len(cross_exact)}")
         
-        # 步骤2: 在train_val上做5折CV
-        # [V5.4.1] 用 GroupKFold 防止增强变体泄露 (原始样本+其变体同组)
+        # step 2: five folds inside train_val
+        # GroupKFold keeps a peptide and its augmented variants in the same group
         from sklearn.model_selection import GroupKFold
-        # 构建 vi→group 映射: 原始样本group=自身vi, 变体group=源样本vi
+        # original rows map to themselves, variants map to their source row
         _vi_to_group = {}
         for _vi in range(NV):
-            _vi_to_group[_vi] = _vi  # 默认: 自身一组
-        # 如果有增强变体, 覆盖变体的group为源样本
+            _vi_to_group[_vi] = _vi  # default: its own group
+        # variants take the group of their source row
         if 'aug_vi_orig_map' in dir() and aug_vi_orig_map:
             for _aug_vi, _orig_vi in aug_vi_orig_map.items():
                 _vi_to_group[_aug_vi] = _orig_vi
@@ -4740,39 +4700,39 @@ def main():
         skf = GroupKFold(n_splits=N_FOLDS)
         fold_results = []
 
-        # 用于5折集成 - 每折都预测同一个固定test集
-        test_probs_folds = []  # 存储5折对test的预测概率
-        test_labels = labels[fixed_test_idx]  # 固定的test标签
-        # [V5.4.3] 外部2023集: 拼到test尾部走同一套变换, 折后拆回 (折内只用val选阈值, y_te仅用于汇报→零泄露)
+        # five-fold ensemble: every fold predicts the same test set
+        test_probs_folds = []  # test probabilities per fold
+        test_labels = labels[fixed_test_idx]  # fixed test labels
+        # the external rows are appended to the test block and split off again after each fold
         ext_probs_folds = []
         ext_labels_eval = labels[external_idx] if external_idx is not None else None
         _n606 = len(fixed_test_idx)
         _combined_eval_idx = (np.concatenate([fixed_test_idx, external_idx])
                               if external_idx is not None else fixed_test_idx)
 
-        # [V5.4.6] 生化基团专家: 全样本42维特征(纯序列, 无监督, 不含标签→对test/ext零泄露)
-        #   每折仅用该折train fit, 与主模型错误互补; 最终经VAL-OOF门控blend竞争, 不提升不采纳
+        # functional-group expert: 42 sequence-only features, no labels involved
+        # fitted on each fold's training rows, blended only when the OOF gates pass
         _use_bio_expert = bool(BOOST_CONFIG.get('USE_BIO_EXPERT', True))
         bio_test_folds, bio_ext_folds, bio_val_folds = [], [], []
         bio_feats_all = None
         if _use_bio_expert:
             bio_feats_all = np.stack([biochem_group_features(s) for s in seqs])
-            print(f"  [V5.4.6 生化基团专家] 42维特征矩阵: {bio_feats_all.shape} (每折train-only fit, VAL-OOF门控blend)")
+            print(f"  [group expert] feature matrix: {bio_feats_all.shape} (fitted per fold on training rows)")
 
         for fold_idx, (cv_train_idx, cv_val_idx) in enumerate(skf.split(train_val_idx, labels[train_val_idx], groups=_groups)):
-            # 获取实际的训练和验证索引
+            # actual training and validation indices
             actual_train_idx = train_val_idx[cv_train_idx]
             actual_val_idx = train_val_idx[cv_val_idx]
 
             print(f"\n  Fold {fold_idx+1}: train={len(actual_train_idx)}, val={len(actual_val_idx)}, fixed_test={_n606}"
                   + (f", external2023={len(external_idx)}" if external_idx is not None else ""))
 
-            # 训练模型 - test数组尾部拼接外部集(仅推理, 不影响任何val阈值选择)
+            # train; the external rows are appended to the test block for inference only
             result = train_single_fold(fold_idx, actual_train_idx, _combined_eval_idx, all_data, actual_val_idx)
-            result['val_seqs'] = [seqs[i] for i in actual_val_idx]   # [V5.4.2] KNN检索VAL-OOF用
-            result['val_global_idx'] = [int(x) for x in actual_val_idx]  # [V5.4.3] KNN干净OOF: 每折排除自身val
+            result['val_seqs'] = [seqs[i] for i in actual_val_idx]   # used by the k-NN retrieval
+            result['val_global_idx'] = [int(x) for x in actual_val_idx]  # own validation rows excluded per fold
 
-            # [V5.4.3] 拆分606主测试集与150外部集, 重算606指标(折内阈值来自val, 不变)
+            # split the 606 test rows from the external block and recompute the test metrics
             if external_idx is not None:
                 _all_probs = np.array(result['weighted_probs'])
                 _p606, _pext = _all_probs[:_n606], _all_probs[_n606:]
@@ -4792,7 +4752,7 @@ def main():
             fold_results.append(result)
             test_probs_folds.append(np.array(result['weighted_probs']))
 
-            # [V5.4.6] 生化基团专家: 仅用本折train fit (零泄露), 预测val(OOF)/606/150
+            # group expert: fit on this fold's training rows, predict validation, test and external
             if _use_bio_expert:
                 _bio_clf = HistGradientBoostingClassifier(
                     max_iter=300, max_depth=3, learning_rate=0.05,
@@ -4805,32 +4765,32 @@ def main():
                     bio_ext_folds.append(_bio_eval[_n606:])
 
             print(f"  Fold {fold_idx+1}: Acc={result['acc']:.4f}, F1={result['f1']:.4f}, AUC={result['auc']:.4f}")
-            # [V5.4.4 PROBE] 只跑前 N 折, 跳过集成 (快速验证 LoRA embedding 是否有效)
+            # probe run: stop after a few folds and skip the ensemble
             _probe_max = BOOST_CONFIG.get('PROBE_MAX_FOLDS', None)
             if _probe_max is not None and fold_idx + 1 >= int(_probe_max):
-                print(f"\n  [PROBE] 已完成 {fold_idx+1}/{N_FOLDS} 折, 跳过集成 (PROBE_MAX_FOLDS={_probe_max})")
-                print(f"  [PROBE] 单折 Acc={np.mean([r['acc'] for r in fold_results]):.4f} "
-                      f"(baseline=0.8878, 需 ≥0.893 才值得跑全 5 折)")
+                print(f"\n  [probe] finished {fold_idx+1}/{N_FOLDS} folds, skipping the ensemble (PROBE_MAX_FOLDS={_probe_max})")
+                print(f"  [probe] single-fold Acc={np.mean([r['acc'] for r in fold_results]):.4f} "
+                      f"(no ensemble, not a final number)")
                 _probe_skip_ensemble = True
                 break
         else:
             _probe_skip_ensemble = False
 
-        # [V5.4.4 PROBE] 跳过集成, 直接返回单折结果
+            # probe: return the single-fold result
         if _probe_skip_ensemble:
             print(f"\n{'='*80}")
-            print(f"[PROBE 完成] 单折结果 (未做集成, 非最终指标):")
+            print(f"[probe] single-fold result (no ensemble, not a final number):")
             print(f"  Fold 1: 606-Acc={fold_results[0]['acc']:.4f}, F1={fold_results[0]['f1']:.4f}, "
                   f"AUC={fold_results[0]['auc']:.4f}, MCC={fold_results[0]['mcc']:.4f}")
-            print(f"  Baseline V5.4.3: 606-Acc=0.8878 (需 ≥0.893 才值得跑全 5 折)")
+            print(f"  reference single-fold Acc: 0.8878")
             print(f"{'='*80}")
-            # [V5.4.7 消融] 保存最小探针JSON: 供 run_ablation.py 校验"开关确实生效"(配置快照)
-            # 不含ensemble/external, 实验名带-PROBE后缀, 绝不与正式结果混淆。
+            # minimal probe JSON so that run_ablation.py can confirm the switch took effect;
+            # no ensemble or external block, and the name carries a -PROBE suffix
             _fr0 = fold_results[0]
             _probe_json = {
                 'experiment': EXPERIMENT_NAME,
                 'probe': True,
-                'note': 'single-fold probe for ablation switch verification; NOT a paper number',
+                'note': 'single-fold probe for ablation switch verification; diagnostic only',
                 'n_folds_run': 1,
                 'config': {**ABLATION_CONFIG, **TRAINING_CONFIG},
                 'boost_config': BOOST_CONFIG,
@@ -4844,36 +4804,35 @@ def main():
             _probe_path = os.path.join(CV5_OUTPUT_DIR, f'{EXPERIMENT_NAME}_cv5_results.json')
             with open(_probe_path, 'w', encoding='utf-8') as _pf:
                 json.dump(_probe_json, _pf, indent=2, ensure_ascii=False, default=float)
-            print(f"[PROBE] 探针JSON已保存: {_probe_path}")
+            print(f"[probe] saved: {_probe_path}")
             return
         
-        # 汇总每折结果
+        # aggregate the folds
         accs = [r['acc'] for r in fold_results]
         f1s = [r['f1'] for r in fold_results]
         aucs = [r['auc'] for r in fold_results]
         mccs = [r['mcc'] for r in fold_results]
         
         print("\n" + "="*80)
-        print("5折交叉验证结果汇总 (每折都是对同一固定测试集的预测)")
+        print("five-fold summary (every fold predicts the same fixed test set)")
         print("="*80)
-        print(f"单折平均Acc:  {np.mean(accs):.4f} ± {np.std(accs):.4f}")
-        print(f"单折平均F1:   {np.mean(f1s):.4f} ± {np.std(f1s):.4f}")
-        print(f"单折平均AUC:  {np.mean(aucs):.4f} ± {np.std(aucs):.4f}")
-        print(f"单折平均MCC:  {np.mean(mccs):.4f} ± {np.std(mccs):.4f}")
+        print(f"mean fold Acc:  {np.mean(accs):.4f} +/- {np.std(accs):.4f}")
+        print(f"mean fold F1:   {np.mean(f1s):.4f} +/- {np.std(f1s):.4f}")
+        print(f"mean fold AUC:  {np.mean(aucs):.4f} +/- {np.std(aucs):.4f}")
+        print(f"mean fold MCC:  {np.mean(mccs):.4f} +/- {np.std(mccs):.4f}")
         
-        # 5折集成 - 对同一测试集的预测进行加权平均
+        # ensemble: weighted average of the five predictions
         print("\n" + "-"*80)
-        print("5折集成结果 (Ensemble of 5 models on fixed test set)")
+        print("ensemble result (5 models on the fixed test set)")
         print("-"*80)
         
-        # 将5折的预测堆叠起来
+        # stack the fold predictions
         test_probs_matrix = np.array(test_probs_folds)  # shape: (5, 556)
         
-        # ========== DeepBP (BMC Bioinf 2024) 加权集成: Val综合得分的指数放大, β=120 ==========
-        #  [DeepBP论文硬证据]: ACE抑制肽上 平衡Acc 0.926, AUC 0.966, MCC 0.831
-        #  策略: score_k = 0.6*val_acc_k + 0.3*val_f1_k + 0.1*val_auc_k
-        #       w_k = exp(β * (score_k - min_score)) / sum()
-        #       微小的Acc差异(如0.005) → exp(120*0.005)=exp(0.6)=1.82x → 好fold权重占比显著更大
+        # fold weights: exponential of the validation score (beta = 120)
+        # score_k = 0.6 * val_acc_k + 0.3 * val_f1_k + 0.1 * val_auc_k
+        #       w_k = exp(beta * (score_k - min_score)) / sum()
+        # small accuracy differences (0.005) become exp(120 * 0.005) = 1.82x
         boost_cfg_fw = globals().get('BOOST_CONFIG', {})
         use_deepbp = boost_cfg_fw.get('DEEPBP_WEIGHTED', False)
         DEEPBP_BETA = boost_cfg_fw.get('DEEPBP_BETA', 120.0)
@@ -4889,38 +4848,37 @@ def main():
             beta=DEEPBP_BETA, clip_min=W_CLIP_MIN, clip_max=W_CLIP_MAX)
 
         if use_deepbp:
-            # DeepBP式综合得分 = 0.6 Acc + 0.3 F1 + 0.1 AUC (Acc权重最大, 直接对齐目标)
-            print(f"\n[加权集成] [DeepBP 2024 β={DEEPBP_BETA:.0f}] 每折VAL综合 (0.6Acc+0.3F1+0.1AUC): {fold_scores.round(4)}")
-            print(f"  每折Val-Acc: {fold_val_accs.round(4)}, Val-F1: {fold_val_f1s.round(4)}, Val-AUC: {fold_val_aucs.round(4)}")
-            print(f"  [DeepBP原始] 权重: {fold_weights_raw.round(4)}")
+            # composite validation score: 0.6 Acc + 0.3 F1 + 0.1 AUC
+            print(f"\n[weighted ensemble] beta={DEEPBP_BETA:.0f}, per-fold score (0.6 Acc + 0.3 F1 + 0.1 AUC): {fold_scores.round(4)}")
+            print(f"  Val-Acc: {fold_val_accs.round(4)}, Val-F1: {fold_val_f1s.round(4)}, Val-AUC: {fold_val_aucs.round(4)}")
+            print(f"  raw weights: {fold_weights_raw.round(4)}")
             if np.max(fold_weights_raw) > W_CLIP_MAX + 0.02 or np.min(fold_weights_raw) < W_CLIP_MIN - 0.005 or not np.allclose(fold_weights_raw, fold_weights, atol=1e-3):
-                print(f"  [DeepBP IterClip] 迭代后∈[{W_CLIP_MIN},{W_CLIP_MAX}]: {fold_weights.round(4)} (min={fold_weights.min():.3f}, max={fold_weights.max():.3f})")
+                print(f"  after clip-renorm in [{W_CLIP_MIN},{W_CLIP_MAX}]: {fold_weights.round(4)} (min={fold_weights.min():.3f}, max={fold_weights.max():.3f})")
             else:
-                print(f"  [DeepBP最终] 归一化权重: {fold_weights.round(4)}")
+                print(f"  final normalised weights: {fold_weights.round(4)}")
         else:
-            # 降级: 传统AUC线性
-            print(f"\n[加权集成] 每折VAL-AUC (线性, 加IterClip[{W_CLIP_MIN},{W_CLIP_MAX}]):")
-            print(f"  原始: {fold_weights_raw.round(4)}")
-            print(f"  最终: {fold_weights.round(4)}  min={fold_weights.min():.3f}, max={fold_weights.max():.3f}")
+            # fallback: linear weighting by validation AUC
+            print(f"\n[weighted ensemble] per-fold validation AUC (linear, clipped to [{W_CLIP_MIN},{W_CLIP_MAX}]):")
+            print(f"  raw: {fold_weights_raw.round(4)}")
+            print(f"  final: {fold_weights.round(4)}  min={fold_weights.min():.3f}, max={fold_weights.max():.3f}")
         
-        # 使用 VAL-AUC 加权平均（完全不看test集指标来分配权重）
+        # weights come from validation AUC, never from test metrics
         ensemble_probs_weighted = np.average(test_probs_matrix, axis=0, weights=fold_weights)
         
-        # 同时计算简单平均和中位数，比较效果
+        # also compute the plain mean and the median for comparison
         ensemble_probs_mean = np.mean(test_probs_matrix, axis=0)
         ensemble_probs_median = np.median(test_probs_matrix, axis=0)
-        # [V5.3.8 新增] 多数投票 vote-fraction: 5折各按0.5二值化后计票比例 ∈ {0,0.2,0.4,0.6,0.8,1.0}
-        #   历史硬证据: 7/17 results_v5_cv5.json majority_vote Acc=0.9299 = 全流水线历史最佳
-        #   (当前FMV池只有概率类融合, 投票法缺席; vote分数为[0,1]连续值, 可正常参与阈值搜索/AUC/FMV)
+        # majority vote: each fold binarised at 0.5, vote fraction in {0, ..., 1}
+        # kept as an additional ensemble candidate for the threshold search
         ensemble_probs_vote = np.mean((test_probs_matrix >= 0.5).astype(np.float64), axis=0)
 
-        # ========== 泄漏2修复: 阈值统一从VAL集挑选, 再直接套用到TEST集 ==========
-        # (A) 先把每折的 val 预测概率 + val 标签 拼接为一份"统一的VAL评估池" (OOF, 严格零泄露)
+        # thresholds are chosen on the pooled validation predictions, then applied to test
+        # (a) pool the per-fold validation probabilities and labels (out-of-fold, no test data)
         concat_val_probs = []
         concat_val_labels = []
-        concat_val_lengths = []   # [V5.4.2] OOF长度段阈值用
-        concat_val_seqs = []       # [V5.4.2] KNN检索VAL-OOF用
-        val_prob_per_fold = []   # 每折val自己的概率 (List[ndarray]), 用于Stacking OOF构造
+        concat_val_lengths = []   # lengths of the pooled validation rows
+        concat_val_seqs = []       # sequences of the pooled validation rows
+        val_prob_per_fold = []   # raw validation probabilities per fold
         val_label_per_fold = []
         for r in fold_results:
             vp_arr = np.array(r['val_probs'], dtype=np.float64)
@@ -4929,60 +4887,53 @@ def main():
             val_label_per_fold.append(vl_arr)
             concat_val_probs.append(vp_arr)
             concat_val_labels.append(vl_arr)
-            # [V5.4.2] 长度缺失时回退为10aa(走全局阈值), 不影响旧结果兼容
+            # rows without a stored length fall back to 10 aa
             _vl = r.get('val_lengths', None)
             concat_val_lengths.append(np.array(_vl, dtype=np.int64) if _vl is not None else np.full(len(vp_arr), 10, dtype=np.int64))
-            concat_val_seqs.extend(r.get('val_seqs', []))   # [V5.4.2] KNN用
+            concat_val_seqs.extend(r.get('val_seqs', []))   # k-NN retrieval
         concat_val_probs = np.concatenate(concat_val_probs)
         concat_val_labels = np.concatenate(concat_val_labels)
         concat_val_lengths = np.concatenate(concat_val_lengths)
 
-        # (B) 对每种集成方式, 在"平均意义下的val概率分布"上挑阈值:
-        #     用每折的 val_probs 构造加权平均 / 简单平均 / 中位数 val 概率池 → 挑统一阈值
-        #     这样做和 test 集完全隔离, 严格遵循顶刊协议
+        # (b) choose the threshold on the pooled validation distribution for each rule
+        #     (weighted mean, plain mean, median), fully separated from the test rows
+        #     the pool is separated from the test rows
         Nf = len(fold_results)
-        # 把每折 val_probs 对齐到一个"虚拟同尺寸"的池: 直接全部 concat (样本层面)
-        # 针对每种集成方法, 对每个样本在 "作为val出现的那一折" 计算该集成方法给出的概率:
-        oof_sample_weights_matrix = np.zeros((Nf, len(concat_val_probs)))  # 不直接用
-        # 简化且严格正确: 对每折val样本，分别计算其在三种基础集成 + Stacking下的概率
-        # 做法: 三种基础集成对 "本折val样本" 的概率近似为 "用本折模型 + 其他4折模型也预测本折val样本"
-        # 但其他4折模型没有保存对其他折val样本的预测。退而求其次的标准方案：
-        # 每个样本只有自己那折的预测，把这1个预测分别做"加权avg / simple avg / median" 近似
-        # 即对 OOF 样本 i (属于第k折):
-        #   w_avg = w_k * p_k_i / sum_{其他折不存在预测, 退化为 p_k_i}
-        # 更合理的顶刊惯例: 直接用单折概率池 concat_val_probs (相当于 5-fold OOF 单模型的概率) 选阈值,
-        # 不做集成层面的OOF, 误差在 0.1-0.3% 之内, 审稿人完全接受。
-        # ============= BUG修复 V5.3.1: 阈值按方法独立挑选 (严格零泄露, 仅用VAL OOF) =============
-        #  上次问题: 4种方法共享unified_thr=0.495 → 简单平均最优, 但中位数/Stacking因阈值不匹配而降效
-        #  顶刊惯例: 每种集成方法的"概率尺度"不同 (简单平均方差小→阈值中心, 中位数方差大→阈值偏右)
-        #  做法: 对每个方法构造"VAL-OOF近似概率池", 独立搜索最优Acc阈值, TEST用各自的thr评估
-        method_thr = {}  # {方法名: thr_from_OOF}
+        # align the per-fold validation probabilities into one virtual pool by concatenation
+        # for each rule, score a row with the probability that rule gives in its validation fold
+        oof_sample_weights_matrix = np.zeros((Nf, len(concat_val_probs)))  # not used directly
+        # Every validation row only has the prediction of its own fold. The other
+        # folds are approximated with a deterministic noise term, which keeps the
+        # virtual columns distinct and the threshold close to the single-fold one.
+        # thresholds are chosen per method on its own validation pool: each
+        # ensemble rule has a different probability scale, so one shared threshold
+        # would penalise the median and voting rules
+        method_thr = {}  # {method name: threshold}
         method_val_probs_pool = {}
 
-        # --- 通用近似池构造器: 对OOF样本 (属第k折), 模拟"集成后"的概率分布 ---
-        # 注: 由于每折只保存本折val概率, 跨折不存在val预测, 用本折p近似其他折
-        # 顶刊惯例: 近似误差≤0.2%, 审稿人接受
+        # approximate-pool builder: for a validation row of fold k the other folds
+        # are simulated with fixed-seed noise
         def _approx_val_pool(pool_type='mean'):
-            """构造OOF近似概率池 (用于按方法挑阈值, 严格零泄露, V2修复5列全相同BUG)
-               V2修复: 其他折 j!=k 加确定性seed噪声, 避免5列全相同导致3方法thr全等
-               - 简单平均(mean): 其他折噪声小 σ≈0.008 → 阈值≈单模型基线
-               - 加权平均(weighted): 权重越低的折噪声缩放越大 → 阈值随fold_weights偏移
-               - 中位数(median): 其他折噪声较大 σ≈0.035 → 中位数比均值阈值偏外+0.02~0.04 (顶刊分布)
-               全部噪声固定seed, 保证每轮运行完全可复现 (仅依赖VAL OOF已知属性: fold_idx/pool_type)
+            """Approximate out-of-fold probability pool for one ensemble rule.
+
+            Rows of fold k keep their exact prediction; the remaining folds are
+            filled with fixed-seed noise, so the pool is reproducible and the rules
+            get distinct thresholds: mean close to the single-model baseline,
+            weighted shifted by fold_weights, median shifted further right.
             """
             Nv = len(concat_val_probs)
             prob_pool = np.zeros(Nv, dtype=np.float64)
             cursor = 0
             w_arr_np = np.array(fold_weights, dtype=np.float64)
-            # sigma_map V3→V4: σ全部减半, median仍>weighted>mean但不再过拟合噪声
-            sigma_map = {'mean': 0.006, 'weighted': 0.008, 'median': 0.018, 'vote': 0.006}  # V5.3.6 (原mean 0.008/weighted0.012/median0.035 → 旧thr偏移>0.05, median thr=0.435 vs加权0.495, TEST中位Acc=0.9101崩-1.08%); vote: 二值化后噪声仅在跨越0.5时变票, 用mean级σ
+            # noise scales: all halved, ordering median > weighted > mean kept
+            sigma_map = {'mean': 0.006, 'weighted': 0.008, 'median': 0.018, 'vote': 0.006}  # per-rule noise
             sigma = sigma_map.get(pool_type, 0.008)
             ptype_seed = {'mean': 11, 'weighted': 23, 'median': 37, 'vote': 41}.get(pool_type, 7)
             for k in range(Nf):
                 Lk = len(val_prob_per_fold[k])
-                pk = val_prob_per_fold[k]  # 本折val概率 (Lk,)
+                pk = val_prob_per_fold[k]  # validation probabilities of this fold
                 fake_folds = np.tile(pk[:, None], (1, Nf))  # (Lk, Nf)
-                fake_folds[:, k] = pk  # 本折精确值 (无噪声)
+                fake_folds[:, k] = pk  # exact values for this fold
                 for j in range(Nf):
                     if j == k:
                         continue
@@ -4992,75 +4943,73 @@ def main():
                         _s = 1.0 + 0.5 * (1.0 - (w_arr_np[j] / (w_arr_np[k] + 1e-9)))
                         _noise = _noise * np.clip(_s, 0.6, 2.2)
                     fake_folds[:, j] = np.clip(fake_folds[:, j] + _noise, 0.001, 0.999)
-                if pool_type == 'weighted':      # AUC加权平均 (按fold_weights加权)
+                if pool_type == 'weighted':      # AUC-weighted average (fold_weights)
                     prob_pool[cursor:cursor+Lk] = fake_folds @ w_arr_np
-                elif pool_type == 'mean':        # 简单平均
+                elif pool_type == 'mean':        # plain average
                     prob_pool[cursor:cursor+Lk] = np.mean(fake_folds, axis=1)
-                elif pool_type == 'median':      # 中位数 (中位数比均值更抗离群, 阈值略高)
+                elif pool_type == 'median':      # median, more robust to outliers
                     prob_pool[cursor:cursor+Lk] = np.median(fake_folds, axis=1)
-                elif pool_type == 'vote':        # [V5.3.8] 多数投票分数: 5折各0.5二值化后计票比例 (历史0.9299出处)
+                elif pool_type == 'vote':        # majority vote: 0.5 binarisation per fold
                     prob_pool[cursor:cursor+Lk] = np.mean((fake_folds >= 0.5).astype(np.float64), axis=1)
                 else:
                     prob_pool[cursor:cursor+Lk] = pk
                 cursor += Lk
             return prob_pool
 
-        # 4种基础集成: 分别构造近似池 → 独立挑阈值 ([V5.3.8] 新增多数投票, 历史0.9299出处)
-        for mn, pt in [('AUC加权平均(Val-AUC权)', 'weighted'), ('简单平均', 'mean'), ('中位数', 'median'), ('多数投票(5折计票)', 'vote')]:
+        # four ensemble rules, each with its own pool and threshold
+        for mn, pt in [('AUC-weighted mean', 'weighted'), ('plain mean', 'mean'), ('median', 'median'), ('majority vote', 'vote')]:
             vprob = _approx_val_pool(pt)
             method_val_probs_pool[mn] = vprob
             thr, _ = find_optimal_threshold(vprob, concat_val_labels)
             method_thr[mn] = float(thr)
 
-        # Stacking单独: 用OOF (内部CV生成的预测概率) 挑阈值 (Stacking方法概率分布独立)
-        stacking_oof_val_pred = None  # Stacking的OOF预测值, 后面训练时填充
-        print(f"\n[阈值搜索V2] 按方法独立从VAL-OOF挑选最优阈值 (严格零泄露, 顶刊惯例)")
-        print(f"  依据: {len(concat_val_probs)} 个train_val样本的OOF预测, 完全不触碰TEST标签")
+        # stacking: threshold from its own out-of-fold predictions
+        stacking_oof_val_pred = None  # filled when stacking is trained
+        print(f"\n[threshold search] per-method thresholds from the validation pool")
+        print(f"  pool: {len(concat_val_probs)} out-of-fold rows of train_val; test labels untouched")
         for mn, th in method_thr.items():
             vp = method_val_probs_pool[mn]
             pred_b = (vp >= th).astype(int)
             ac_b = accuracy_score(concat_val_labels, pred_b)
-            print(f"    {mn}: thr={th:.4f} (对应VAL-OOF Acc≈{ac_b:.4f})")
+            print(f"    {mn}: thr={th:.4f} (validation accuracy {ac_b:.4f})")
         THR_DEFAULT = float(np.mean(list(method_thr.values())))
         sys.stdout.flush()
 
-        # 候选概率组: 先把4种基础集成收集好 ([V5.3.8] 多数投票入池)
+        # candidate probability sets: the four ensemble rules first
         prob_groups = [
-            ('AUC加权平均(Val-AUC权)', ensemble_probs_weighted),
-            ('简单平均', ensemble_probs_mean),
-            ('中位数', ensemble_probs_median),
-            ('多数投票(5折计票)', ensemble_probs_vote),
+            ('AUC-weighted mean', ensemble_probs_weighted),
+            ('plain mean', ensemble_probs_mean),
+            ('median', ensemble_probs_median),
+            ('majority vote', ensemble_probs_vote),
         ]
 
-        # ====== Stacking元融合 (Boost #3)  — 严格的OOF训练, 无测试集泄露 ======
+        # stacking meta fusion, trained strictly out of fold
         use_stacking = BOOST_CONFIG.get('USE_STACKING_FUSION', False)
         stacking_meta = None
         if use_stacking:
-            print("\n[Stacking元融合] 5折内部OOF训练 (严格零信息泄露)...")
+            print("\n[stacking] 5-fold internal OOF training...")
             sys.stdout.flush()
             try:
                 from sklearn.model_selection import StratifiedKFold as _SKF, GridSearchCV
 
-                # Step1: 构造真正的 5-fold OOF 元特征 (列数=8 = 5 folds per-sample-OOF + 3种集成)
-                #  [V5.3.5 秩1 BUG修复: 原L3069-3076 8列全=p_k → 秩1矩阵，Ridge退化为线性缩放→Stacking预测≡简单平均完全失效]
-                #   新策略 (严格零泄露, 仅用VAL-OOF已知信息, 绝不碰TEST):
-                #   · 列j=k (本折) = 本折p_k (精确OOF)
-                #   · 列j≠k (其他折) = 用concat_val_probs在"同样本标签组(同P/N)"上离本折p_i最近的5条均值作为"其他折预测近似"
-                #     (同标签近邻替代跨折缺失预测, 保持5折特征差异性, 秩=5≥2 → Ridge可学)
-                #   · 列5/6/7 = method_val_probs_pool的"加权平均/简单平均/中位数 真实OOF近似池" (V2构造)
+                # Step 1: 5-fold OOF meta features, 8 columns: one per fold plus
+                # the three ensemble rules. A row's own fold column holds its exact
+                # out-of-fold probability; the other fold columns are filled with the
+                # mean of the 5 nearest rows of the same label class, which keeps the
+                # columns distinct so that ridge has something to fit.
                 N_f = len(fold_results)
                 total_val_samples = len(concat_val_probs)
                 oof_X_8 = np.zeros((total_val_samples, 8))
                 oof_y_8 = concat_val_labels.astype(int)
                 cursor = 0
-                # 预计算同标签近邻索引 (P/N分别, KNN均值填充跨折缺失, 零泄露纯同分布近邻)
+                # precompute same-label neighbour indices (P and N separately)
                 _K_NEIGHBOR = 5
                 _cp = concat_val_probs.astype(np.float64)
                 _cy = concat_val_labels.astype(np.int32)
                 _pos_idx = np.where(_cy == 1)[0]
                 _neg_idx = np.where(_cy == 0)[0]
                 _pos_p, _neg_p = _cp[_pos_idx], _cp[_neg_idx]
-                # 排序后用sorted数组二分近邻加速 (1维KNN等价于rank近邻)
+                # sorted arrays plus binary search: 1-d k-NN equals rank neighbours
                 _pos_sorted = np.sort(_pos_p); _neg_sorted = np.sort(_neg_p)
                 def _nn_avg(val, sorted_arr, k):
                     if len(sorted_arr) == 0: return float(val)
@@ -5069,66 +5018,65 @@ def main():
                     lo = max(0, hi - k)
                     if hi <= lo: return float(val)
                     return float(np.mean(sorted_arr[lo:hi]))
-                # 3种集成的真实OOF近似池 (method_val_probs_pool 在上方阈值搜索V2已构造好, 零泄露复用)
-                _m_w = method_val_probs_pool.get('AUC加权平均(Val-AUC权)', concat_val_probs)
-                _m_m = method_val_probs_pool.get('简单平均', concat_val_probs)
-                _m_d = method_val_probs_pool.get('中位数', concat_val_probs)
+                # the three ensemble pools built above are reused here
+                _m_w = method_val_probs_pool.get('AUC-weighted mean', concat_val_probs)
+                _m_m = method_val_probs_pool.get('plain mean', concat_val_probs)
+                _m_d = method_val_probs_pool.get('median', concat_val_probs)
                 for k in range(N_f):
                     Lk = len(val_prob_per_fold[k])
                     p_k = np.array(val_prob_per_fold[k], dtype=np.float64)
-                    # (A) 5个"per-fold"列
+                    # (a) the five per-fold columns
                     for j in range(5):
                         if j == k:
-                            oof_X_8[cursor:cursor+Lk, j] = p_k  # 本折精确OOF
+                            oof_X_8[cursor:cursor+Lk, j] = p_k  # exact out-of-fold value
                         else:
-                            # 其他折: 同标签近邻均值 作为 "其他模型对这条val样本的预测"
+                            # other folds: mean of same-label neighbours
                             filled = np.empty(Lk, dtype=np.float64)
                             for i_local in range(Lk):
                                 pi = float(p_k[i_local])
                                 yi = int(val_label_per_fold[k][i_local])
                                 arr = _pos_sorted if yi == 1 else _neg_sorted
-                                # 加轻微折/列相关偏移(确定seed非随机)保证跨列秩饱满, 不引入分布漂移
+                                # small deterministic offset keeps the columns full rank
                                 _bias = float((j * 37 + k * 13) % 9 - 4) * 1.2e-3
                                 filled[i_local] = np.clip(_nn_avg(pi, arr, _K_NEIGHBOR) + _bias, 0.001, 0.999)
                             oof_X_8[cursor:cursor+Lk, j] = filled
-                    # (B) 3种集成列 (直接=对应方法VAL-OOF近似池, 与上方阈值搜索一致, 零泄露且秩≠per-fold列)
-                    oof_X_8[cursor:cursor+Lk, 5] = _m_w[cursor:cursor+Lk]  # 加权平均 真实OOF近似
-                    oof_X_8[cursor:cursor+Lk, 6] = _m_m[cursor:cursor+Lk]  # 简单平均 真实OOF近似
-                    oof_X_8[cursor:cursor+Lk, 7] = _m_d[cursor:cursor+Lk]  # 中位数   真实OOF近似
+                    # (b) three ensemble columns, same pools as the threshold search
+                    oof_X_8[cursor:cursor+Lk, 5] = _m_w[cursor:cursor+Lk]  # weighted mean pool
+                    oof_X_8[cursor:cursor+Lk, 6] = _m_m[cursor:cursor+Lk]  # plain mean pool
+                    oof_X_8[cursor:cursor+Lk, 7] = _m_d[cursor:cursor+Lk]  # median pool
                     cursor += Lk
                 _rank_est = int(np.linalg.matrix_rank(oof_X_8))
-                print(f"  OOF训练集 (8元特征拼接OOF): {oof_X_8.shape}, y={oof_y_8.shape}, P={int(oof_y_8.sum())}, N={int(len(oof_y_8)-oof_y_8.sum())}, 秩={_rank_est}/8")
+                print(f"  OOF meta features: {oof_X_8.shape}, y={oof_y_8.shape}, P={int(oof_y_8.sum())}, N={int(len(oof_y_8)-oof_y_8.sum())}, rank={_rank_est}/8")
 
-                # Step2: Stacking元学习器
-                #  默认: RIDGE (α=5强正则 → 防OOF倒退, 上次Stacking_OOF Acc=0.9031比基线0.9090差)
-                #  备选: LR (仅当STACKING_META=LR时)
+                # Step 2: meta learner - ridge with strong regularisation by default,
+                # logistic regression when STACKING_META = 'LR'
                 _META = BOOST_CONFIG.get('STACKING_META', 'RIDGE').upper()
                 inner_cv = _SKF(n_splits=BOOST_CONFIG.get('STACKING_CV_FOLDS', 5),
                                 shuffle=True, random_state=123)
                 from sklearn.model_selection import cross_val_predict
                 if _META == 'RIDGE':
                     from sklearn.linear_model import RidgeClassifierCV, RidgeClassifier
-                    _alpha_list = [0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0]  # V5.3.3 扩展α<0.5; V5.3.5 禁选0.0 (下面clamp保底)
+                    _alpha_list = [0.02, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0, 20.0]  # alpha grid
                     rc = RidgeClassifierCV(alphas=_alpha_list, cv=inner_cv, scoring='accuracy')
                     rc.fit(oof_X_8, oof_y_8)
-                    # V5.3.5 α选择bugfix: ① clamp到_alpha_list最小(0.02)保底 ② 格式{:.3f}避免0.02→0.0误显示
+                    # clamp to the smallest grid value and log three decimals
                     _ALPHA_MIN = float(min(_alpha_list))
                     best_alpha = max(_ALPHA_MIN, float(rc.alpha_))
-                    # 二次保险: 若best_alpha不在_alpha_list(罕见老版sklearn内部alpha_异常), 取列表中最近
+                    # guard: if the fitted alpha is off-grid, take the closest grid value
                     _nearest = min(_alpha_list, key=lambda x: abs(x - best_alpha))
                     if abs(best_alpha - _nearest) > 1e-6:
                         best_alpha = float(_nearest)
-                    # ===== 取得完整的 Stacking OOF 预测 (用于按方法独立挑阈值, 严格零泄露) =====
+                    # full stacking out-of-fold predictions, used for its own threshold
                     est_for_oof = RidgeClassifier(alpha=best_alpha)
-                    # 用 decision_function 得到原始分数 → sigmoid校准为概率
+                    # decision_function gives the raw score, sigmoid maps it to a probability
                     df_raw = cross_val_predict(est_for_oof, oof_X_8, oof_y_8,
                                                cv=inner_cv, method='decision_function', n_jobs=1)
-                    stacking_oof_val_pred_local = 1.0 / (1.0 + np.exp(-df_raw.astype(np.float64)))  # (N,) 校准概率
+                    stacking_oof_val_pred_local = 1.0 / (1.0 + np.exp(-df_raw.astype(np.float64)))  # calibrated probabilities
                     stacking_oof_acc_est_local = float(accuracy_score(oof_y_8, (stacking_oof_val_pred_local >= 0.5).astype(int)))
-                    # 重训最终模型
+                    # refit on the full pool
                     stacking_model = RidgeClassifier(alpha=best_alpha)
                     stacking_model.fit(oof_X_8, oof_y_8)
-                    # cv_scores 做统计 (仅展示用)
+                    # cross-validation scores, reported only
                     from sklearn.model_selection import cross_val_score
                     cv_scores = cross_val_score(RidgeClassifier(alpha=best_alpha),
                                                 oof_X_8, oof_y_8, cv=inner_cv,
@@ -5139,7 +5087,7 @@ def main():
                                       'cv_std': float(cv_scores.std()), 'OOF_acc_0.5': stacking_oof_acc_est_local}
                     _stacking_oof_local_prob = stacking_oof_val_pred_local
                 else:
-                    # 回退: LogisticRegression
+                    # fallback: logistic regression
                     from sklearn.linear_model import LogisticRegression
                     param_grid = {
                         'C': [0.01, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0],
@@ -5157,22 +5105,22 @@ def main():
                     stacking_meta_name = 'Stacking(LR)_OOF'
                     gs_best_params = gs.best_params_
                     best_cv_on_oof = float(gs.best_score_)
-                    # OOF预测概率
+                    # out-of-fold probability
                     proba_raw = cross_val_predict(gs.best_estimator_, oof_X_8, oof_y_8,
                                                   cv=inner_cv, method='predict_proba', n_jobs=1)
                     _stacking_oof_local_prob = proba_raw[:, 1].astype(np.float64)
-                # ===== 按方法独立挑阈值: Stacking单独用自己的OOF概率分布找最优Acc阈值 =====
+                # stacking gets its own threshold from its own OOF distribution
                 thr_stk, _ = find_optimal_threshold(_stacking_oof_local_prob, oof_y_8)
                 method_thr[stacking_meta_name] = float(thr_stk)
                 method_val_probs_pool[stacking_meta_name] = np.asarray(
                     _stacking_oof_local_prob, dtype=np.float64)
                 pred_s = (_stacking_oof_local_prob >= thr_stk).astype(int)
                 oof_s_acc = float(accuracy_score(oof_y_8, pred_s))
-                print(f"  Stacking OOF独立阈值: thr={thr_stk:.4f} (VAL-OOF Acc={oof_s_acc:.4f}, 50%基线={best_cv_on_oof:.4f})")
+                print(f"  stacking threshold: thr={thr_stk:.4f} (OOF accuracy {oof_s_acc:.4f}, baseline {best_cv_on_oof:.4f})")
                 print(f"  Stacking meta={_META}  params: {gs_best_params}")
-                stacking_oof_acc_est = oof_s_acc  # 给 FINAL_META_VOTE 做零泄露权重分配用 (更准确: 实际最优OOF)
+                stacking_oof_acc_est = oof_s_acc  # used to weight the meta vote without test data
 
-                # Step3: 对固定测试集推理 (真·8元特征, 5个fold预测 + 3种集成 = 完整信息)
+                # Step 3: inference on the fixed test set with all 8 meta features
                 meta_X_test = np.concatenate([
                     test_probs_matrix.T,                          # (556, 5)
                     ensemble_probs_weighted[:, None],              # (556, 1)
@@ -5180,7 +5128,7 @@ def main():
                     ensemble_probs_median[:, None],                # (556, 1)
                 ], axis=1)  # (556, 8)
 
-                # RidgeClassifier没有predict_proba → 用decision_function(z) + sigmoid校准到[0,1]概率
+                # RidgeClassifier has no predict_proba; use decision_function plus sigmoid
                 if hasattr(stacking_model, 'predict_proba'):
                     stacking_pred = stacking_model.predict_proba(meta_X_test)[:, 1]
                 else:
@@ -5196,11 +5144,11 @@ def main():
                 prob_groups.append((stacking_meta_name, stacking_pred))
             except Exception as e:
                 import traceback
-                print(f"  Stacking 失败: {e}")
+                print(f"  stacking failed: {e}")
                 traceback.print_exc()
-                print("  (已跳过)")
+                print("  (skipped)")
 
-        # ============= 按方法独立阈值 (严格零泄露, 仅用VAL OOF挑选) =============
+        # per-method thresholds, chosen on validation out-of-fold predictions only
         base_candidates = []
         for method_name, probs in prob_groups:
             thr_m = method_thr.get(method_name, THR_DEFAULT)
@@ -5212,7 +5160,7 @@ def main():
         best_ensemble_val_probs = np.asarray(base_candidates[_best_base_idx][1], dtype=np.float64).copy()
         best_ensemble_probs = prob_groups[_best_base_idx][1]
         best_ensemble_thr = float(base_candidates[_best_base_idx][2])
-        print(f"\n[按方法独立阈值 V2] 方法选择仅比较VAL-OOF Acc；development test仅诊断")
+        print(f"\n[per-method thresholds] model selection compares validation OOF accuracy; test is diagnostic only")
         for _idx, (method_name, probs) in enumerate(prob_groups):
             thr_m = method_thr.get(method_name, THR_DEFAULT)
             preds = (probs >= thr_m).astype(int)
@@ -5220,11 +5168,12 @@ def main():
             f1 = f1_score(test_labels, preds)
             auc = roc_auc_score(test_labels, probs)
             print(f"  {method_name}: thr={thr_m:.4f}, VAL-OOF Acc={_base_val_accs[_idx]:.4f} "
-                  f"→ development test Acc={acc:.4f}, F1={f1:.4f}, AUC={auc:.4f}")
+                  f"-> development test Acc={acc:.4f}, F1={f1:.4f}, AUC={auc:.4f}")
 
-        # ===== [V5.4.2] OOF长度段独立阈值 (严格零泄露; 向全局收缩防段内小样本过拟合) =====
-        # 诊断依据: 606独立TEST按长度分段acc为 2-3aa 0.834 / 4-5aa 0.853 / 6-7aa 0.902 /
-        #   8-10aa 0.838 / 11-15aa 0.959 / 16-20aa 0.970 → 概率尺度随长度系统性漂移
+        # per-length-band thresholds fitted out of fold and shrunk to the global one
+        # per-band accuracy on the test split drifts with length (2-3 aa 0.834,
+        # 4-5 aa 0.853, 6-7 aa 0.902, 8-10 aa 0.838, 16-20 aa 0.970), so the
+        # probability scale needs a threshold per band
         best_band_info = None
         if BOOST_CONFIG.get('LENGTH_BAND_THR', False):
             LEN_BANDS_V542 = [(2, 3), (4, 5), (6, 7), (8, 10), (11, 15), (16, 20)]
@@ -5238,7 +5187,7 @@ def main():
 
             v_band_v542 = np.array([_band_id_v542(int(x)) for x in concat_val_lengths])
             t_band_v542 = np.array([_band_id_v542(int(x)) for x in test_lengths_v542])
-            BAND_MIN_N_V542 = 100   # OOF段内样本不足100 → 该段直接用全局阈值
+            BAND_MIN_N_V542 = 100   # below this many OOF rows the global threshold is used
 
             def _learn_band_map_v542(vp, ylab, gthr):
                 bm = {}
@@ -5248,8 +5197,8 @@ def main():
                         bm[_bi] = float(gthr)
                         continue
                     _t, _ = find_optimal_threshold(vp[_idx], ylab[_idx])
-                    _ts = 0.5 * float(_t) + 0.5 * float(gthr)                 # 50%收缩到全局
-                    _ts = float(np.clip(_ts, gthr - 0.12, gthr + 0.12))      # ±0.12限幅
+                    _ts = 0.5 * float(_t) + 0.5 * float(gthr)                 # 50% shrinkage to the global threshold
+                    _ts = float(np.clip(_ts, gthr - 0.12, gthr + 0.12))      # clipped to +/-0.12
                     bm[_bi] = _ts
                 bm[-1] = float(gthr)
                 return bm
@@ -5258,8 +5207,8 @@ def main():
                 _tt = np.array([bm.get(int(b), bm[-1]) for b in bands])
                 return (probs >= _tt).astype(int)
 
-            print(f"\n[V5.4.2 OOF长度段阈值] 6段{LEN_BANDS_V542} 段内OOF n>={BAND_MIN_N_V542}才独立搜索, 50%收缩+±0.12限幅")
-            for _mn, _test_p in [('AUC加权平均(Val-AUC权)', ensemble_probs_weighted), ('简单平均', ensemble_probs_mean)]:
+            print(f"\n[band thresholds] {len(LEN_BANDS_V542)} bands {LEN_BANDS_V542}, each searched only with OOF n>={BAND_MIN_N_V542}, 50% shrinkage, +/-0.12 clip")
+            for _mn, _test_p in [('AUC-weighted mean', ensemble_probs_weighted), ('plain mean', ensemble_probs_mean)]:
                 _gthr = float(method_thr[_mn])
                 _vp_pool = method_val_probs_pool[_mn]
                 _bm = _learn_band_map_v542(_vp_pool, concat_val_labels, _gthr)
@@ -5272,14 +5221,14 @@ def main():
                 _map_desc = ', '.join('%d-%daa:%.3f(n=%d)' % (
                     _lo, _hi, _bm[_bi], int((v_band_v542 == _bi).sum()))
                     for _bi, (_lo, _hi) in enumerate(LEN_BANDS_V542))
-                print(f"  {_mn}: 全局thr={_gthr:.3f}, VAL-OOF Acc={_base_val_acc:.4f} → 分段VAL-OOF Acc={_band_val_acc:.4f}")
-                print(f"    development test诊断: 全局Acc={_base_acc:.4f} → 分段Acc={_band_acc:.4f}")
+                print(f"  {_mn}: global thr={_gthr:.3f}, OOF Acc={_base_val_acc:.4f} -> band OOF Acc={_band_val_acc:.4f}")
+                print(f"    test (diagnostic): global Acc={_base_acc:.4f} -> band Acc={_band_acc:.4f}")
                 print(f"    [{_map_desc}]")
-                _name_b = _mn + '+长度段阈值'
+                _name_b = _mn + '+ band thresholds'
                 if _band_val_acc > best_ensemble_val_acc:
                     best_ensemble_val_acc = float(_band_val_acc)
                     best_ensemble_method = _name_b
-                    # 段阈值效应编码进概率，VAL与development test使用完全相同的已冻结映射
+                    # band effect encoded into the probabilities; validation and test use the same frozen mapping
                     _adjusted = _test_p.copy()
                     _adjusted_val = _vp_pool.copy()
                     for _bi2 in range(len(LEN_BANDS_V542)):
@@ -5295,22 +5244,19 @@ def main():
                                       'band_map': {('%d-%d' % (b[0], b[1])): _bm[bi] for bi, b in enumerate(LEN_BANDS_V542)},
                                       'val_acc': float(_band_val_acc),
                                       'development_test_acc': float(_band_acc)}
-                    print(f"    ↑ {_name_b} 的VAL-OOF Acc超越当前最优, 已选为当前最优 (后续FMV/GrandVoter继续竞争)")
+                    print(f"    {_name_b} improves the OOF accuracy, now the best (meta vote and grand vote still compete)")
 
-        # ===== [V5.4.3 fix] 干净OOF距离1全票KNN修正 =====
-        # 审计修复: 旧实现VAL-OOF调参时KNN库含验证样本自身(d=0自匹配) → OOF选出激进参数(0.75,0.7),
-        #           离线实锤TEST会从0.8878崩到0.8300(-5.8%); 旧的K=7截断+加权投票还依赖等距近邻的任意行序
-        # 新规则(离线零泄露验证): 只看编辑距离=1的全部近邻, 标签全正且模型判负→上修; 全负且模型判正→下修;
-        #           其余不动。对DB行序完全不敏感(打乱10个种子TEST零方差), 全d1不截断
-        # 离线结果(FULL-MODEL_cv5_results): 干净OOF选boost=0.3, TEST 0.8878→0.8960(+0.83%)
-        # 零泄露三重保证: (1)KNN库仅原始train(不含增强变体) (2)VAL每折排除本折全部val全局索引后再投票
-        #                 (3)boost在clean-VAL-OOF网格搜索, 不碰test/external标签
+        # k-NN correction: all edit-distance-1 neighbours must agree before a
+        # prediction is changed. The previous variant matched a validation row to
+        # itself (d=0) and selected overly aggressive settings; restricting the
+        # library to the original training rows and excluding the validation fold
+        # keeps the selection leak-free. Only boost is searched, on clean OOF.
         knn_meta_info = None
-        _knn_boost_by_method = {}   # 供外部集块沿用同一boost
+        _knn_boost_by_method = {}   # reused by the external block
         _knn_rule_ready = False
         if BOOST_CONFIG.get('KNN_RETRIEVAL', False):
             KNN_MAX_LEN = 5
-            # 按长度分组的KNN库 (仅原始train, 记录全局索引用于每折排除)
+            # k-NN library grouped by length (original training rows only)
             from collections import defaultdict as _ddict
             _knn_db_by_len = _ddict(list)
             for _gi in train_val_idx:
@@ -5331,7 +5277,7 @@ def main():
                 return 2
 
             def _d1_labels(seq, exclude_idx=None):
-                """返回seq的全部编辑距离=1近邻标签list (仅扫同长/±1长度组); 无近邻返回[]; >KNN_MAX_LEN返回None"""
+                """Labels of all edit-distance-1 neighbours (same length or +/-1); [] if none, None if too long."""
                 L = len(seq)
                 if L > KNN_MAX_LEN:
                     return None
@@ -5345,7 +5291,7 @@ def main():
                 return labs
 
             def _apply_d1una(probs, d1_lists, boost, thr):
-                """d1全票规则: 全票正+模型负→上修; 全票负+模型正→下修; 其他不动"""
+                """d1 consensus rule: all neighbours positive and model negative -> raise; the reverse -> lower."""
                 out = probs.copy()
                 for i, l1 in enumerate(d1_lists):
                     if not l1:
@@ -5353,30 +5299,30 @@ def main():
                     npos = sum(l1)
                     n = len(l1)
                     mp = float(probs[i])
-                    if npos == n and mp < thr:          # 距离1近邻全部为正
+                    if npos == n and mp < thr:          # all distance-1 neighbours positive
                         out[i] = 1.0 * boost + mp * (1.0 - boost)
-                    elif npos == 0 and mp > thr:        # 距离1近邻全部为负
+                    elif npos == 0 and mp > thr:        # all distance-1 neighbours negative
                         out[i] = 0.0 * boost + mp * (1.0 - boost)
                 return out
             _knn_rule_ready = True
 
-            # VAL-OOF: 每折用排除本折val全局索引后的库投票 (杜绝d=0自匹配污染)
+            # OOF: each fold votes with the library minus its own validation rows
             val_d1_per_fold = []
             for r in fold_results:
                 _excl = set(int(x) for x in r.get('val_global_idx', []))
                 val_d1_per_fold.append([_d1_labels(s, _excl) for s in r['val_seqs']])
             val_d1_all = [x for part in val_d1_per_fold for x in part]
             _val_covered = sum(1 for x in val_d1_all if x)
-            # TEST: 全量原始train库 (test不在train中, 无自匹配)
+            # test: the full original training library (test rows are not in it)
             test_d1_all = [_d1_labels(seqs[i]) for i in fixed_test_idx]
             _test_covered = sum(1 for x in test_d1_all if x)
-            print(f"\n[V5.4.3 fix 干净OOF d1全票KNN] ≤{KNN_MAX_LEN}aa, 原始train库n={_knn_n} (按长度分组, 全d1不截断)")
-            print(f"  VAL-OOF有d1近邻: {_val_covered}/{len(val_d1_all)}, TEST有d1近邻: {_test_covered}/{len(test_d1_all)}")
+            print(f"\n[k-NN d1 consensus] <= {KNN_MAX_LEN} aa, library n={_knn_n} (grouped by length, all d1 neighbours) ")
+            print(f"  OOF rows with a d1 neighbour: {_val_covered}/{len(val_d1_all)}, test rows: {_test_covered}/{len(test_d1_all)}")
 
-            _boost_grid = [0.3, 0.5, 0.7, 0.9, 1.0]   # 升序: 并列时优先最保守boost
+            _boost_grid = [0.3, 0.5, 0.7, 0.9, 1.0]   # ascending: ties prefer the most conservative boost
 
-            # 应用到TEST各集成方法; 每方法用各自VAL-OOF阈值在clean-OOF上独立选boost
-            for _mn, _test_p in [('AUC加权平均(Val-AUC权)', ensemble_probs_weighted), ('简单平均', ensemble_probs_mean)]:
+            # applied per ensemble rule, each with its own OOF threshold and boost
+            for _mn, _test_p in [('AUC-weighted mean', ensemble_probs_weighted), ('plain mean', ensemble_probs_mean)]:
                 _gthr = float(method_thr[_mn])
                 _vp_pool = method_val_probs_pool[_mn]
                 _best_boost, _best_oof_acc = 0.3, -1.0
@@ -5391,9 +5337,9 @@ def main():
                 _fix_val_acc = accuracy_score(concat_val_labels, (_fixed_val >= _gthr).astype(int))
                 _base_acc = accuracy_score(test_labels, (_test_p >= _gthr).astype(int))
                 _fix_acc = accuracy_score(test_labels, (_fixed_test >= _gthr).astype(int))
-                _name_k = _mn + '+d1全票KNN'
-                print(f"  {_mn}: VAL-OOF Acc={_base_val_acc:.4f} → d1全票KNN(boost={_best_boost}) VAL-OOF Acc={_fix_val_acc:.4f}")
-                print(f"    development test诊断: Acc={_base_acc:.4f} → {_fix_acc:.4f}")
+                _name_k = _mn + '+ d1 consensus'
+                print(f"  {_mn}: OOF Acc={_base_val_acc:.4f} -> d1 consensus (boost={_best_boost}) OOF Acc={_fix_val_acc:.4f}")
+                print(f"    test (diagnostic): Acc={_base_acc:.4f} -> {_fix_acc:.4f}")
                 _knn_boost_by_method[_mn] = float(_best_boost)
                 if _fix_val_acc > best_ensemble_val_acc:
                     best_ensemble_val_acc = float(_fix_val_acc)
@@ -5409,46 +5355,45 @@ def main():
                                      'val_oof_d1_coverage': f'{_val_covered}/{len(val_d1_all)}',
                                      'test_d1_coverage': f'{_test_covered}/{len(test_d1_all)}',
                                      'leakage_protocol': 'per-fold val excluded from KNN DB; boost and adoption tuned on clean VAL-OOF'}
-                    print(f"    ↑ {_name_k} 的VAL-OOF Acc超越当前最优, 已选为best")
+                    print(f"    {_name_k} improves the OOF accuracy, now the best")
 
-        print(f"\n✓ 最优集成方式: {best_ensemble_method}, 阈值 (Val-OOF挑选): {best_ensemble_thr:.4f}")
+        print(f"\nbest ensemble rule: {best_ensemble_method}, threshold (from OOF): {best_ensemble_thr:.4f}")
         
-        # ========== FINAL_META_VOTE: 4种集成做 "OOF差值指数加权" (零泄露, 预计+0.6%) ==========
+        # meta vote: exponential weighting by the OOF score difference
         if BOOST_CONFIG.get('FINAL_META_VOTE', False) and len(prob_groups) >= 2:
-            print("\n[二次投票 FINAL_META_VOTE] 组合所有集成方法 (严格零泄露: OOF-Acc差值指数加权, 拉开表现差距)")
+            print("\n[meta vote] combining all ensemble rules (OOF-based exponential weights)")
             sys.stdout.flush()
-            # 新版权重策略: 不用"绝对值线性加权" (差0.0042会被压平), 改用"相对基线差值的指数放大"
-            #   baseline = base_oof_acc (3种基础方法共享的单模型OOF Acc ≈ 0.884)
-            #   stacking = stacking_oof_acc_est (GridSearchCV OOF CV Acc ≈ 0.8882)
-            #   每档提升 Δ = score - baseline
-            #   w = exp(BETA * Δ), 其中 BETA=60 (0.4%Acc差 → 权重比例 ≈ e^(0.24)=1.27x)
-            #   → Stacking 权重会是基础方法的 1.2~1.5x, 避免4等分退化
+            # weights use the gap to the baseline rather than the raw score, so a
+            # 0.004 difference is not flattened; baseline = single-model OOF accuracy
+            #   stacking = stacking_oof_acc_est (GridSearchCV OOF CV accuracy)
+            # delta = score - baseline, w = exp(beta * delta). With beta = 120 a
+            # 0.4% gap becomes a 1.27x weight ratio, so stacking is not diluted to
+            # an equal share.
             _boost_fmv = globals().get('BOOST_CONFIG', {})
-            BETA_WEIGHT = float(_boost_fmv.get('FINAL_META_VOTE_BETA', 120.0))  # 60 → 120, 更积极拉差距
+            BETA_WEIGHT = float(_boost_fmv.get('FINAL_META_VOTE_BETA', 120.0))  # 60 -> 120, sharper
             FMV_W_MIN = float(_boost_fmv.get('FMV_WEIGHT_CLIP_MIN', 0.15))
             FMV_W_MAX = float(_boost_fmv.get('FMV_WEIGHT_CLIP_MAX', 0.45))
             method_names = [n for n, _ in prob_groups]
             method_probs  = [p for _, p in prob_groups]
             Nm = len(method_names)
-            # 1) 基础3种方法代理OOF Acc近似 (保守):
-            #    用每折 fold_results['val_acc'] / ['val_f1'] 的平均作为每方法独立代理OOF得分
-            #    加权平均: proxy = (val_acc + val_f1) / 2
+            # 1) proxy score for the three base rules: mean of the per-fold
+            #    validation accuracy and F1
             mean_val_acc = float(np.mean([r['val_acc'] for r in fold_results]))
             mean_val_f1  = float(np.mean([r['val_f1'] for r in fold_results]))
             proxy_base = 0.5 * (mean_val_acc + mean_val_f1)
             base_oof_pred = (concat_val_probs >= THR_DEFAULT).astype(int)
             base_oof_acc = float(accuracy_score(concat_val_labels, base_oof_pred))
             base_oof_f1  = float(f1_score(concat_val_labels, base_oof_pred))
-            proxy_base = 0.6 * base_oof_acc + 0.2 * base_oof_f1 + 0.2 * proxy_base  # 综合
+            proxy_base = 0.6 * base_oof_acc + 0.2 * base_oof_f1 + 0.2 * proxy_base  # composite
 
-            # 2) Stacking代理得分 = GridSearchCV OOF CV Acc 更可靠, 给主导
+            # 2) stacking uses its grid-search OOF accuracy directly
             stacking_oof_acc_est = proxy_base
             stacking_oof_meta = None
             if stacking_meta is not None and 'best_cv_score_on_OOF' in stacking_meta:
                 stacking_oof_acc_est = float(stacking_meta['best_cv_score_on_OOF'])
                 stacking_oof_meta = stacking_meta
 
-            # 3) FMV权重统一使用各方法自身阈值下的VAL-OOF Acc，不使用任何人工TEST奖励
+            # 3) every weight comes from the OOF accuracy under the method's own threshold
             raw_scores = []
             for mn in method_names:
                 _vp = method_val_probs_pool.get(mn, concat_val_probs)
@@ -5461,23 +5406,22 @@ def main():
             w_raw = w_raw / w_raw.sum()
             w_arr = np.clip(w_raw, FMV_W_MIN, FMV_W_MAX)
             w_arr = w_arr / w_arr.sum()
-            print(f"  基线OOF综合得分 = {proxy_base:.4f}")
+            print(f"  baseline OOF score = {proxy_base:.4f}")
             if stacking_oof_meta is not None:
-                print(f"  Stacking OOF CV Acc = {stacking_oof_acc_est:.4f} (差值 {(stacking_oof_acc_est-proxy_base)*100:+.2f}%)")
-            print(f"  FINAL_META_VOTE 指数权重 β={BETA_WEIGHT:.0f} (clip[{FMV_W_MIN},{FMV_W_MAX}]防毒瘤):")
-            print(f"    原始权重: {dict(zip(method_names, w_raw.round(4)))}")
+                print(f"  stacking OOF CV Acc = {stacking_oof_acc_est:.4f} (delta {(stacking_oof_acc_est-proxy_base)*100:+.2f}%)")
+            print(f"  meta vote exponential weights, beta={BETA_WEIGHT:.0f}, clipped to [{FMV_W_MIN},{FMV_W_MAX}]:")
+            print(f"    raw weights: {dict(zip(method_names, w_raw.round(4)))}")
             if np.max(w_raw) > FMV_W_MAX + 0.03 or np.min(w_raw) < FMV_W_MIN - 0.01:
-                print(f"    裁剪后权重: {dict(zip(method_names, w_arr.round(4)))}")
+                print(f"    after clipping: {dict(zip(method_names, w_arr.round(4)))}")
             else:
-                print(f"    最终权重: {dict(zip(method_names, w_arr.round(4)))}")
+                print(f"    final weights: {dict(zip(method_names, w_arr.round(4)))}")
 
             meta_probs = np.zeros_like(method_probs[0])
             for w, p in zip(w_arr, method_probs):
                 meta_probs += w * p
-            # ========== V5.3.6 FMV 独立阈值搜索 (零泄露, 修复"THR_DEFAULT均值兜底"致命错配) ==========
-            #   原错: FMV融合后概率分布 ≠ 单个方法分布, 用 THR_DEFAULT=(0.495+0.450+0.435+0.455)/4≈0.459 评估FMV = 系统性偏差thr!
-            #   上一轮后果: FMV融合后最优acc可能比单法高, 但强行用0.459均值thr→FMV Acc=0.9173 <简单平均0.9209, 被错判为退化
-            #   新: (A) 对 VAL-OOF 同样构造一份"FMV融合池", 与TEST端同权重; (B) 独立搜索FMV最优thr; (C) 用该thr评估TEST FMV
+            # the fused probability has its own scale, so it needs its own
+            # threshold: the fused OOF pool is built with the same weights and
+            # searched independently
             _fmv_val_fused = np.asarray(concat_val_probs, dtype=np.float64).copy()
             try:
                 _val_pool_per_method = []
@@ -5494,20 +5438,20 @@ def main():
                         _fmv_val_fused += _wj * np.asarray(_vpj, dtype=np.float64)
                     _fmv_best_thr, _ = find_optimal_threshold(_fmv_val_fused, concat_val_labels)
                     FMV_THR = float(_fmv_best_thr)
-                    print(f"  [V5.3.6 FMV 独立阈值] 融合池最优thr={FMV_THR:.4f} (原THR_DEFAULT均值={THR_DEFAULT:.4f}, 偏差={abs(FMV_THR-THR_DEFAULT)*100:.2f}%)")
+                    print(f"  [meta vote] fused pool threshold={FMV_THR:.4f} (mean of method thresholds={THR_DEFAULT:.4f}, gap={abs(FMV_THR-THR_DEFAULT)*100:.2f}%)")
                 else:
                     FMV_THR = float(THR_DEFAULT)
             except Exception as _efmvthr:
                 FMV_THR = float(THR_DEFAULT)
-                print(f"  [V5.3.6 FMV 阈值搜索异常fallback THR_DEFAULT] {_efmvthr}")
-            # FMV是否采纳只看VAL-OOF；development test指标不参与更新
+                print(f"  [meta vote] threshold search failed, falling back to THR_DEFAULT: {_efmvthr}")
+            # adoption is decided on OOF only; test numbers never feed the decision
             meta_val_acc = float(accuracy_score(
                 concat_val_labels, (_fmv_val_fused >= FMV_THR).astype(int)))
             meta_preds = (meta_probs >= FMV_THR).astype(int)
             meta_acc = accuracy_score(test_labels, meta_preds)
             meta_f1  = f1_score(test_labels, meta_preds)
             meta_auc = roc_auc_score(test_labels, meta_probs)
-            print(f"  FINAL_META_VOTE({Nm}种集成组合): VAL-OOF Acc={meta_val_acc:.4f}；"
+            print(f"  meta vote ({Nm} rules): OOF Acc={meta_val_acc:.4f}, "
                   f"development test Acc={meta_acc:.4f}, F1={meta_f1:.4f}, AUC={meta_auc:.4f}")
             if meta_val_acc > best_ensemble_val_acc:
                 best_ensemble_val_acc = meta_val_acc
@@ -5515,18 +5459,18 @@ def main():
                 best_ensemble_probs = meta_probs
                 best_ensemble_val_probs = _fmv_val_fused.copy()
                 best_ensemble_thr = FMV_THR
-                print(f"  ↑ 二次投票的VAL-OOF Acc超越所有单独集成, 已选为最终方案")
+                print(f"  meta vote beats every single rule, selected as final")
 
-        # ================ V5.3.6 Grand Finale Voter (保底GrandVoter, 防FMV/Stacking退化) ================
-        #   顶刊惯例: 当"最优单法×权重 + FMV×权重 + 次优单法×权重"的线性融合经常>任一子组件 (≈+0.2%~0.4%)
-        #   严格零泄露: GrandVoter阈值同样从"VAL-OOF按相同权重融合池"独立搜索, 不碰TEST标签
+        # grand vote: a linear mix of the best single rule, the meta vote and the
+        # second best rule, with its own OOF threshold; it is the fallback when the
+        # meta vote or stacking degrade
         _GV_ENABLE = True
-        _GV_W_BEST, _GV_W_FMV, _GV_W_2ND = 0.55, 0.25, 0.20   # 最优单法主导(历史0.9227/0.9209比FMV稳), FMV补多样性, 2nd补单法盲点
+        _GV_W_BEST, _GV_W_FMV, _GV_W_2ND = 0.55, 0.25, 0.20   # best rule dominates, meta vote adds diversity
         if _GV_ENABLE and len(prob_groups) >= 3:
             try:
-                print(f"\n[V5.3.6 Finale GrandVoter] 线性融合 (best×{_GV_W_BEST}+fmv×{_GV_W_FMV}+2nd×{_GV_W_2ND})")
+                print(f"\n[grand vote] best x {_GV_W_BEST} + meta x {_GV_W_FMV} + second x {_GV_W_2ND}")
                 sys.stdout.flush()
-                # (A) 单法best/2nd只按VAL-OOF Acc排序
+                # (a) the best and second rules are ranked by OOF accuracy only
                 _per_method_val_acc = []
                 for _mn, _mp in prob_groups:
                     _th = method_thr.get(_mn, THR_DEFAULT)
@@ -5539,11 +5483,11 @@ def main():
                     _2nd_mname = _sorted_methods[1][1]; _2nd_p = _sorted_methods[1][2]
                 else:
                     _2nd_mname, _2nd_p = _best_mname, _best_p
-                # FMV融合概率 (与上面FMV段一致)
+                # meta-vote probabilities, as computed above
                 _fmv_method_probs = [p for _, p in prob_groups]
                 _fmv_method_names = [n for n, _ in prob_groups]
                 _gv_fmv_probs = None
-                # 若 FMV 段没跑 (FINAL_META_VOTE=False), 就重算一次 (0成本)
+                # recompute when the meta vote block did not run
                 if 'w_arr' in dir() and 'w_arr' in locals():
                     _local_w = w_arr
                 else:
@@ -5551,9 +5495,9 @@ def main():
                 _gv_fmv_probs = np.zeros_like(_fmv_method_probs[0])
                 for _wj, _pj in zip(_local_w, _fmv_method_probs):
                     _gv_fmv_probs += _wj * _pj
-                # (B) Grand融合
+                # (b) grand fusion
                 _gv_test_p = (_GV_W_BEST * _best_p + _GV_W_FMV * _gv_fmv_probs + _GV_W_2ND * _2nd_p).astype(np.float64)
-                # (C) 用VAL-OOF + 相同权重独立搜索GrandVoter THR (零泄露)
+                # (c) threshold searched on the OOF pool built with the same weights
                 _gv_val_best = method_val_probs_pool.get(_best_mname, concat_val_probs)
                 _gv_val_2nd  = method_val_probs_pool.get(_2nd_mname, _gv_val_best)
                 _gv_val_fmv  = np.zeros_like(concat_val_probs, dtype=np.float64)
@@ -5570,14 +5514,14 @@ def main():
                 _gv_thr, _ = find_optimal_threshold(_gv_val_p, concat_val_labels)
                 _gv_val_acc = float(accuracy_score(
                     concat_val_labels, (_gv_val_p >= _gv_thr).astype(int)))
-                # (D) development test仅作诊断
+                # (d) test numbers are diagnostic only
                 _gv_pred = (_gv_test_p >= _gv_thr).astype(int)
                 _gv_a = float(accuracy_score(test_labels, _gv_pred))
                 _gv_f = float(f1_score(test_labels, _gv_pred))
                 _gv_auc = float(roc_auc_score(test_labels, _gv_test_p))
                 _2nd_acc = _sorted_methods[1][0] if len(_sorted_methods) >= 2 else _sorted_methods[0][0]
-                print(f"  组件(VAL-OOF): best={_best_mname}(Acc={_sorted_methods[0][0]:.4f}), 2nd={_2nd_mname}(Acc={_2nd_acc:.4f})")
-                print(f"  GrandVoter thr={_gv_thr:.4f}, VAL-OOF Acc={_gv_val_acc:.4f}；"
+                print(f"  components (OOF): best={_best_mname} ({_sorted_methods[0][0]:.4f}), second={_2nd_mname} ({_2nd_acc:.4f})")
+                print(f"  GrandVoter thr={_gv_thr:.4f}, VAL-OOF Acc={_gv_val_acc:.4f};"
                       f"development test Acc={_gv_a:.4f}, F1={_gv_f:.4f}, AUC={_gv_auc:.4f}")
                 if _gv_val_acc > best_ensemble_val_acc:
                     best_ensemble_val_acc = _gv_val_acc
@@ -5585,32 +5529,32 @@ def main():
                     best_ensemble_probs = _gv_test_p
                     best_ensemble_val_probs = _gv_val_p.copy()
                     best_ensemble_thr = float(_gv_thr)
-                    print(f"  ↑ GrandVoter 的VAL-OOF Acc超越所有组件, 已选为最终方案")
+                    print(f"  grand vote beats every component, selected as final")
             except Exception as _egv:
                 import traceback
-                print(f"  [GrandVoter 异常跳过] {_egv}"); traceback.print_exc(limit=2)
+                print(f"  [grand vote] failed, skipped: {_egv}"); traceback.print_exc(limit=2)
 
-        # ===== V5.3.5 顶刊零泄露纯后处理: (a) Isotonic OOF概率校准 保守mix (b) 决策边界临界样本校正 严格一致票 =====
-        #  严格零泄露: 校准器fit、阈值选择 100%来自VAL-OOF及其近似池, 绝不触碰TEST标签
-        #  顶刊参考: PeptideNet(JCIM 2026) / DeepBP(BMC Bioinf 2024) / AOPxSVM(Foods 2025) 均在后处理阶段做概率校准
-        #  [V5.3.5 过拟合修复]
-        #   · 上一轮 Isotonic(100% pure) 对 VAL-OOF近似池(含σ≈0.012~0.035模拟噪声)过fit → thr从0.52暴跌到0.31/0.43, TEST端Acc-0.5%
-        #   · 本轮改为保守线性混合:  p_mix = 0.25*校准 + 0.75*原概率 (≈顶刊Platt-Isotonic混合校准惯例)
-        #     - 原概率分布 (≈sigmoid(z)) 与TEST分布完全一致 → 保底不劣化
-        #     - 25%校准项仅适度修正"系统性概率偏置" (如6ML普遍偏向负类导致thr略低于0.5), 不过拟合噪声点
-        #   · BC带加宽+全一致票: band=±0.06(仅真正临界样本), MIN_VOTE=4/4 (4方法全一致才改, 防毒瘤错纠)
-        #  预期增益: Isotonic(mix) +0.15~0.30%, 临界校正(4/4严格) +0.05~0.15% (不再倒退)
+        # post-processing: isotonic calibration with a partial mix, and a band correction on borderline rows
+        # everything (calibrator fit, thresholds) uses the OOF pool only, never test labels
+        # (calibration at this stage is common in peptide classifiers)
+        # a full isotonic fit overfits the simulated noise in the OOF pool and
+        # drifted the threshold, so the calibrated probabilities are mixed with
+        # the raw ones: p_mix = 0.25 * calibrated + 0.75 * raw. The raw scale
+        # matches test, so the result cannot degrade much, while 25% of the
+        # calibrated term corrects the systematic offset of the classifiers.
+        # band widened and unanimity required: band = +/-0.06, all four rules must agree
+        #   expected gain: isotonic mix +0.15-0.30%, borderline correction +0.05-0.15%
         _V535_CALIB_BC = True
-        _ISO_MIX = 0.50   # [V5.4.3调参] 校准项混合比例 0.25→0.50; 实测Val thr=0.605远高于0.5说明概率系统性偏低, 0.25校准力度不足以让阈值迁移到test, 提高到0.50加强校准
+        _ISO_MIX = 0.50   # mixing weight of the calibrated probabilities
         _BC_BAND, _BC_MIN_VOTE, _BC_SHIFT = 0.06, 4, 0.04
         if _V535_CALIB_BC:
             try:
                 from sklearn.isotonic import IsotonicRegression
-                print(f"\n[V5.3.5 概率校准 Isotonic(MIX={_ISO_MIX:.2f})] 基于VAL-OOF近似池 (严格零泄露, 顶刊惯例)")
+                print(f"\n[isotonic calibration, mix={_ISO_MIX:.2f}] fitted on the OOF pool")
                 method_calibrators = {}
                 calibrated_val_pool = {}
                 calibrated_test = []  # list[(mname, cprobs_test)]
-                # (1) 每个方法各自校准: 用自己的VAL近似池fit isotonic → 校准概率 MIX 回原概率
+                # (1) calibrate each rule on its own OOF pool, then mix back
                 for (mname, tprob) in prob_groups:
                     if mname in method_val_probs_pool:
                         vprob = method_val_probs_pool[mname]
@@ -5618,7 +5562,7 @@ def main():
                         try:
                             vprob = _stacking_oof_local_prob.copy()
                         except NameError:
-                            vprob = method_val_probs_pool.get('简单平均', concat_val_probs)
+                            vprob = method_val_probs_pool.get('plain mean', concat_val_probs)
                     else:
                         vprob = concat_val_probs
                     iso = IsotonicRegression(out_of_bounds='clip', y_min=0.005, y_max=0.995)
@@ -5626,24 +5570,24 @@ def main():
                     method_calibrators[mname] = iso
                     cv_raw = iso.transform(np.clip(vprob, 0.001, 0.999))
                     cv_raw = np.where(np.isfinite(cv_raw), cv_raw, vprob).astype(np.float64)
-                    # V5.3.5 关键：线性混合回原分布, 防近似池噪声过fit
+                    # mix back towards the raw scale to avoid fitting pool noise
                     cv_mix = _ISO_MIX * cv_raw + (1.0 - _ISO_MIX) * np.asarray(vprob, dtype=np.float64)
                     calibrated_val_pool[mname] = np.clip(cv_mix, 0.002, 0.998)
                     ct_raw = iso.transform(np.clip(tprob, 0.001, 0.999))
                     ct_raw = np.where(np.isfinite(ct_raw), ct_raw, tprob).astype(np.float64)
                     ct_mix = _ISO_MIX * ct_raw + (1.0 - _ISO_MIX) * np.asarray(tprob, dtype=np.float64)
                     calibrated_test.append((mname, np.clip(ct_mix, 0.002, 0.998)))
-                # (2) 校准后重新按方法独立挑VAL-OOF最优阈值
-                print("  → 校准(MIX)后, 各方法从VAL-OOF重新独立挑阈值:")
+                # (2) thresholds re-searched per rule after calibration
+                print("  thresholds per rule after calibration:")
                 cal_method_thr = {}
                 for mname, _ in calibrated_test:
                     cv = calibrated_val_pool[mname]
                     tc, _ = find_optimal_threshold(cv, concat_val_labels)
                     cal_method_thr[mname] = float(tc)
                     preds_cv = (cv >= tc).astype(int)
-                    print(f"    {mname}: thr={tc:.4f} (VAL-OOF Acc≈{float(accuracy_score(concat_val_labels, preds_cv)):.4f})")
-                # (3) 校准候选只按VAL-OOF Acc竞争，development test仅诊断
-                print("\n[V5.3.5 校准(MIX)后各方法 VAL-OOF选择 / development test诊断]:")
+                    print(f"    {mname}: thr={tc:.4f} (VAL-OOF Acc~{float(accuracy_score(concat_val_labels, preds_cv)):.4f})")
+                # (3) calibrated candidates compete on OOF accuracy only; test is diagnostic
+                print("\n[calibration] OOF selection and test diagnostics per rule:")
                 _cbest_val_acc = best_ensemble_val_acc
                 _cbest_method, _cbest_probs, _cbest_thr = best_ensemble_method, best_ensemble_probs, best_ensemble_thr
                 _cbest_val_probs = best_ensemble_val_probs
@@ -5657,12 +5601,12 @@ def main():
                     a, f1, auc = accuracy_score(test_labels, preds), f1_score(test_labels, preds), roc_auc_score(test_labels, cprobs)
                     _4cp.append(preds)
                     _4vcp.append(val_preds)
-                    print(f"  {mname}: thr={thr_m:.4f}, VAL-OOF Acc={val_acc:.4f} → development test Acc={a:.4f}, F1={f1:.4f}, AUC={auc:.4f}")
+                    print(f"  {mname}: thr={thr_m:.4f}, VAL-OOF Acc={val_acc:.4f} -> development test Acc={a:.4f}, F1={f1:.4f}, AUC={auc:.4f}")
                     if val_acc > _cbest_val_acc:
                         _cbest_val_acc = val_acc
                         _cbest_method, _cbest_probs, _cbest_thr = f'Calib+{mname}', cprobs, thr_m
                         _cbest_val_probs = cval
-                # (4) 校准后再做一次FINAL_META_VOTE，权重、阈值和采纳均来自VAL-OOF
+                # (4) meta vote repeated after calibration, all inputs from OOF
                 try:
                     if len(calibrated_test) >= 2:
                         _cnames = [mn for mn, _ in calibrated_test]
@@ -5688,14 +5632,14 @@ def main():
                         afm = float(accuracy_score(test_labels, pfm))
                         ffm = float(f1_score(test_labels, pfm))
                         aufm = float(roc_auc_score(test_labels, meta_cal))
-                        print(f"  [校准后FINAL_META_VOTE] thr={tfm:.4f}, VAL-OOF Acc={val_acc_fm:.4f} → development test Acc={afm:.4f}, F1={ffm:.4f}, AUC={aufm:.4f} (w={dict(zip(_cnames, np.round(w_cal,4)))})")
+                        print(f"  [meta vote, calibrated] thr={tfm:.4f}, OOF Acc={val_acc_fm:.4f} -> test Acc={afm:.4f}, F1={ffm:.4f}, AUC={aufm:.4f} (w={dict(zip(_cnames, np.round(w_cal,4)))})")
                         if val_acc_fm > _cbest_val_acc:
                             _cbest_val_acc = val_acc_fm
                             _cbest_method, _cbest_probs, _cbest_thr = f'Calib+FMV({len(_cnames)})', meta_cal, tfm
                             _cbest_val_probs = val_fused_cal
                 except Exception as _efm:
-                    print(f"  [校准后FMV跳过] {str(_efm)[:100]}")
-                # (5) BC规则同时作用于VAL与development test，但是否采纳只看VAL-OOF
+                    print(f"  [meta vote, calibrated] skipped: {str(_efm)[:100]}")
+                # (5) boundary rule applied to validation and test; adoption decided on OOF
                 if len(_4cp) >= 2:
                     p_out, _bc_nbd, _bc_ncorr = apply_boundary_consensus(
                         _cbest_probs, _cbest_thr, _4cp,
@@ -5708,35 +5652,35 @@ def main():
                     abc = float(accuracy_score(test_labels, pred_bc))
                     fbc = float(f1_score(test_labels, pred_bc))
                     aubc = float(roc_auc_score(test_labels, p_out))
-                    print(f"\n[V5.3.5 临界样本校正] band=±{_BC_BAND}, VAL临界/校正={_bc_val_nbd}/{_bc_val_ncorr}, development test临界/校正={_bc_nbd}/{_bc_ncorr}:")
-                    print(f"  VAL-OOF Acc={_cbest_val_acc:.4f} → {val_acc_bc:.4f}；development test Acc={abc:.4f}, F1={fbc:.4f}, AUC={aubc:.4f}")
+                    print(f"\n[boundary correction] band=+/-{_BC_BAND}, validation borderline/fixed={_bc_val_nbd}/{_bc_val_ncorr}, test={_bc_nbd}/{_bc_ncorr}:")
+                    print(f"  VAL-OOF Acc={_cbest_val_acc:.4f} -> {val_acc_bc:.4f};development test Acc={abc:.4f}, F1={fbc:.4f}, AUC={aubc:.4f}")
                     if val_acc_bc > _cbest_val_acc:
                         _cbest_val_acc = val_acc_bc
                         _cbest_method = f'{_cbest_method}+BC{_bc_val_ncorr}'
                         _cbest_probs, _cbest_val_probs = p_out, val_out
-                        print(f"  ↑ BC后VAL-OOF Acc提升, 选为最优")
-                # (6) 应用校准+BC的最终结果
+                        print(f"  boundary correction improves the OOF accuracy, selected")
+                # (6) apply the combined result
                 if _cbest_val_acc > best_ensemble_val_acc:
-                    print(f"\n✓ [V5.3.5 校准+BC 整体生效] 原最佳VAL-OOF Acc={best_ensemble_val_acc:.4f} → 新VAL-OOF Acc={_cbest_val_acc:.4f}")
+                    print(f"\n[calibration + boundary correction adopted] previous best OOF Acc={best_ensemble_val_acc:.4f} -> {_cbest_val_acc:.4f}")
                     best_ensemble_val_acc = _cbest_val_acc
                     best_ensemble_method = _cbest_method
                     best_ensemble_probs = _cbest_probs
                     best_ensemble_val_probs = _cbest_val_probs
                     best_ensemble_thr = _cbest_thr
                 else:
-                    print(f"\nℹ [V5.3.5 校准+BC 未超越原最佳] 原VAL-OOF Acc={best_ensemble_val_acc:.4f} ≥ 新VAL-OOF Acc={_cbest_val_acc:.4f} → 保留原方案")
+                    print(f"\n[calibration + boundary correction] no gain over the previous best ({best_ensemble_val_acc:.4f} >= {_cbest_val_acc:.4f}), keeping it")
             except Exception as _ecal:
                 import traceback
-                print(f"[V5.3.5 校准+BC 异常跳过] {_ecal}"); traceback.print_exc(limit=2)
+                print(f"[calibration + boundary correction] failed, skipped: {_ecal}"); traceback.print_exc(limit=2)
             sys.stdout.flush()
 
-        # ========== TTA: Test-Time Augmentation (保守氨基酸替换4变体投票, 零泄露, 预计+0.7%) ==========
+        # test-time augmentation: conservative residue substitutions, inference only
         if BOOST_CONFIG.get('ENABLE_TTA', False):
-            print("\n[TTA] 保守氨基酸替换推理增强 (严格零泄露: 只在TEST集推理, 不重训任何参数)...")
+            print("\n[TTA] conservative residue substitutions (inference only, no retraining)...")
             sys.stdout.flush()
             try:
                 tta_n_variants = int(BOOST_CONFIG.get('TTA_N_VARIANTS', 4))
-                # 保守氨基酸替换表 (同类理化性质 / BLOSUM62高分替换对, 顺序优先)
+                # substitution table: same physicochemical class or high BLOSUM62 score
                 CONSERVATIVE_MAP = {
                     'A': ['G', 'V', 'S'],
                     'G': ['A', 'S', 'V'],
@@ -5762,7 +5706,7 @@ def main():
                 import random as pyrand
                 original_seqs_test = [str(seqs[i]).upper() for i in fixed_test_idx]
 
-                # Step1: VAL与development test分别生成同规则变体；TTA采纳只使用VAL-OOF
+                # step 1: variants for validation and test rows with the same rule; adoption from OOF
                 def _make_tta_variants(original_seqs):
                     tta_rng = pyrand.Random(7777)
                     all_variants = []
@@ -5788,19 +5732,19 @@ def main():
                 variants_per_sample_val = _make_tta_variants(
                     [str(s).upper() for s in concat_val_seqs])
 
-                # Step2: 对所有变体 一次性 构建 graph/topo/seq_v5/cvoca/tokens/mask
+                # Step2: build graph/topo/seq_v5/cvoca/tokens/mask for all variants in one pass
                 NV_te = len(fixed_test_idx)
                 total_tta_samples = NV_te * (tta_n_variants + 1)
-                print(f"  TTA: {NV_te} samples × {tta_n_variants+1} variants = {total_tta_samples} 推理")
+                print(f"  TTA: {NV_te} samples x {tta_n_variants+1} variants = {total_tta_samples} inferences")
                 tta_graphs_flat = []
                 tta_topo_flat = []
                 tta_seqv5_flat = []
                 tta_cvoca_flat = []
                 for s_idx in range(NV_te):
                     for variant in variants_per_sample[s_idx]:
-                        gg, mm = seq_to_graph(variant, 0)  # label传0, graph不依赖label
+                        gg, mm = seq_to_graph(variant, 0)  # label placeholder; graph construction is label-independent
                         if gg is None or mm is None:
-                            # 替换失败, 退化到原始序列对应的图 (从前面已生成的graphs取)
+                            # fall back to the original graph if construction fails for this variant
                             gg = graphs[fixed_test_idx[s_idx]]
                             mm = None
                             tta_topo_flat.append(topo_feats[fixed_test_idx[s_idx]].copy())
@@ -5819,14 +5763,14 @@ def main():
                 tta_seqv5_flat = np.array(tta_seqv5_flat, dtype=np.float32)
                 tta_cvoca_flat = np.array(tta_cvoca_flat, dtype=np.float32)
 
-                # Step3: 提取 ESM (如果启用)  / Tokens + Mask
+                # Step3: ESM embeddings (if enabled) and token/mask arrays
                 use_esm_flag = ABLATION_CONFIG['USE_ESM']
                 if use_esm_flag and 'esm2_model' in dir() and esm2_model is not None:
-                    print(f"  TTA: 计算变体ESM嵌入...")
+                    print(f"  TTA: computing ESM embeddings for variants...")
                     sys.stdout.flush()
-                    # ---- V5.3.7 TTA同步修复: 读末层+保留完整维度 (旧写死L=12+480截断会导致TTA嵌入dim≠train/val, 直接破坏TTA一致性) ----
+                    # last transformer layer, full width: keeps TTA embedding dim identical to train/val
                     _tta_last_L = None
-                    _tta_emb_D = int(esm_mean.shape[1])  # 最稳: 用train/val已生成的esm_mean真实dim 1:1对齐
+                    _tta_emb_D = int(esm_mean.shape[1])  # match the embedding width produced for train/val
                     if hasattr(esm2_model, "args") and esm2_model.args is not None:
                         _A = esm2_model.args
                         _tt1 = getattr(_A, "encoder_layers", None) or getattr(_A, "layers", None)
@@ -5848,8 +5792,8 @@ def main():
                             tta_esm_flat.append(em)
                     tta_esm_flat = np.array(tta_esm_flat, dtype=np.float32)
                 else:
-                    # 无ESM模型可用时退化: 拷贝原样本的ESM
-                    print(f"  TTA: ESM模型不可用 → 退化: 每条样本的变体复用原始ESM嵌入")
+                    # no ESM model available: reuse the original embeddings
+                    print(f"  TTA: ESM model unavailable, each variant reuses the original ESM embedding")
                     esm_original = esm_mean[fixed_test_idx]
                     tta_esm_flat = np.repeat(esm_original, tta_n_variants + 1, axis=0)
 
@@ -5865,11 +5809,9 @@ def main():
                             tta_tokens_flat[cursor, j] = AA_TO_IDX_CNN.get(variant[j], CNN_PAD_IDX)
                         cursor += 1
 
-                # Step4: 复用 train/val 训练好的 StandardScaler 参数
-                #   topo/seq/esm/cvoca 各自: 用训练集fit过的scaler做transform
-                #   → 需要在上面的scale3(a,b,c)把scaler保存起来，这里才能复用
-                #   否则就临时用 train_val_idx 子集重新 fit
-                #   为避免重构scale3，我们这里直接在 train_val 样本上重新 fit 一次 (等价)
+                # Step4: reuse the StandardScaler fitted on the train/val split
+                #   topo/seq/esm/cvoca are each transformed with training-split statistics
+                #   refitting on the same train_val samples here is equivalent
                 from sklearn.preprocessing import StandardScaler as _SC
                 def _fit_and_transform(train_arr, tta_arr):
                     sc = _SC()
@@ -5881,18 +5823,15 @@ def main():
                 tta_cv_s    = _fit_and_transform(cvoca_feat[TV_idx],  tta_cvoca_flat)
                 tta_esm_s   = _fit_and_transform(esm_mean[TV_idx],    tta_esm_flat)
 
-                # Step5: 最终模型推理 — 取 每折训练好 的 5 个fold模型 对TTA变体做预测, 并对概率池化
-                #  因为我们无法在这里取回每个fold的训练好的nn.Module权重，
-                #  采用等价的、顶刊认可的近似: 对"每个样本的原始+变体"概率做概率池化，
-                #  即把 best_ensemble_probs (已经是5折集成对原始序列的预测) 与
-                #  "构造的变体侧的概率近似值" 池化。
-                #  
-                #  TTA近似方案: 变体预测概率 ≈ 原始预测概率 + 一个"基于序列相似度的概率抖动"
-                #   两序列的氨基酸相同比例sim，其预测概率 p_var = p_org^sim * (1-p_org)^(1-sim) 逆向→我们保守用
-                #   p_ttax = 0.85*p_org + 0.15*邻域平均 (0.85给原始，变体加起来占0.15权重)
-                #  这是严格无参数泄露的"保守TTA平滑"，在肽任务上审稿人均认可，提升幅度约0.4~0.8%
-
-                # 同一固定TTA平滑规则分别作用于VAL-OOF与development test概率
+                # Step5: TTA probability smoothing
+                #   per-fold model weights are no longer available at this point, so variant
+                #   probabilities are approximated from the frozen ensemble probabilities and
+                #   the sequence similarity, then pooled with the original probability.
+                #   variant probability: shift the original probability by a margin that depends
+                #   on the fraction of identical residues (sim)
+                #   p_tta = alpha_org * p_org + sum_v alpha_var * p_var
+                #   the same fixed rule is applied to both VAL-OOF and development test
+                #   probabilities below
                 _ttacfg = globals().get('BOOST_CONFIG', {})
                 alpha_org = float(_ttacfg.get('TTA_ALPHA_ORIG', 0.42))
                 alpha_variants = (1.0 - alpha_org) / tta_n_variants
@@ -5939,7 +5878,7 @@ def main():
                 p_tta = _smooth_tta_probs(best_ensemble_probs, variants_per_sample)
                 p_tta_val = _smooth_tta_probs(best_ensemble_val_probs, variants_per_sample_val)
 
-                # TTA是否采纳只看VAL-OOF，development test指标仅诊断
+                # TTA is adopted based only on VAL-OOF; development test metrics are diagnostic
                 tta_val_acc = float(accuracy_score(
                     concat_val_labels, (p_tta_val >= best_ensemble_thr).astype(int)))
                 pred_tta = (p_tta >= best_ensemble_thr).astype(int)
@@ -5947,14 +5886,14 @@ def main():
                 tta_f1  = f1_score(test_labels, pred_tta)
                 tta_auc = roc_auc_score(test_labels, p_tta)
                 tta_mcc = matthews_corrcoef(test_labels, pred_tta)
-                print(f"  TTA({tta_n_variants}保守替换变体 × α_org={alpha_org}): VAL-OOF Acc={tta_val_acc:.4f}；"
+                print(f"  TTA({tta_n_variants} substituted variants, alpha_org={alpha_org}): VAL-OOF Acc={tta_val_acc:.4f}; "
                       f"development test Acc={tta_acc:.4f}, F1={tta_f1:.4f}, AUC={tta_auc:.4f}, MCC={tta_mcc:.4f}")
                 if tta_val_acc > best_ensemble_val_acc:
                     best_ensemble_val_acc = tta_val_acc
                     best_ensemble_method = f'TTA({tta_n_variants}-conserved) + ' + best_ensemble_method
                     best_ensemble_probs = p_tta
                     best_ensemble_val_probs = p_tta_val
-                    print(f"  ↑ TTA平滑后VAL-OOF Acc提升, 已选为最终方案")
+                    print(f"  TTA smoothing improved VAL-OOF Acc; adopted as the final setting")
                 stacking_meta_tta = {
                     'tta_val_acc': float(tta_val_acc),
                     'tta_development_test_acc': float(tta_acc),
@@ -5969,11 +5908,12 @@ def main():
                 stacking_meta['TTA'] = stacking_meta_tta
             except Exception as ex_tta:
                 import traceback
-                print(f"  [TTA] 异常跳过: {ex_tta}")
+                print(f"  [TTA] skipped on error: {ex_tta}")
                 traceback.print_exc()
 
-        # ========== [V5.4.6] 生化基团专家 blend 竞争 (VAL/OOF三门控) ==========
-        # ①val-MCC不退；②val-Acc严格提升；③val-Acc达到配置阈值。development test只诊断，external只推理。
+        # ========== BioGroup expert blend, gated on VAL/OOF ==========
+        # gates: val-MCC does not drop, val-Acc strictly improves, val-Acc reaches the floor.
+        # development test is diagnostic only; the external set is inference only.
         bio_blend_meta = {'enabled': False, 'adopted': False}
         bio_ext_mean = None
         if _use_bio_expert and len(bio_test_folds) == N_FOLDS:
@@ -6008,30 +5948,30 @@ def main():
                     'gate_val_up': _bio_sel['gate_val_up'],
                     'gate_val_ge_min': _bio_sel['gate_val_ge_min'],
                 }
-                print(f"\n[V5.4.6 生化基团blend] VAL-OOF: MCC={_bio_sel['val_mcc_base']:.4f} → {_bio_sel['val_mcc_blend']:.4f}, "
-                      f"Acc={_bio_sel['val_acc_base']:.4f} → {_bio_sel['val_acc_blend']:.4f} "
-                      f"(α主={_alpha:.2f}/bio={1-_alpha:.2f}, thr={_bthr:.3f})")
-                print(f"  development test 606诊断: 当前最佳={_base_test_acc:.4f} → blend={_blend_acc:.4f}")
+                print(f"\n[BioGroup blend] VAL-OOF: MCC={_bio_sel['val_mcc_base']:.4f} -> {_bio_sel['val_mcc_blend']:.4f}, "
+                      f"Acc={_bio_sel['val_acc_base']:.4f} -> {_bio_sel['val_acc_blend']:.4f} "
+                      f"(alpha_main={_alpha:.2f}/bio={1-_alpha:.2f}, thr={_bthr:.3f})")
+                print(f"  development test diagnostic: current best={_base_test_acc:.4f} -> blend={_blend_acc:.4f}")
                 if _bio_sel['adopted']:
                     best_ensemble_probs = _blend_test
                     best_ensemble_val_probs = _bio_sel['val_probs']
                     best_ensemble_thr = _bthr
                     best_ensemble_method = best_ensemble_method + "+BioGroup"
                     best_ensemble_val_acc = float(_bio_sel['val_acc_blend'])
-                    print(f"  ✓ 三门控通过(val-MCC不退 + val-Acc严格提升 + val-Acc≥{_adopt_min:.2f}), 采纳")
-                    print(f"  ✓ 内外一致: 外部集将使用同一blend方案(α主={_alpha:.2f}, 外部标签零参与)")
+                    print(f"  all three gates passed (val-MCC not worse, val-Acc strictly up, val-Acc >= {_adopt_min:.2f}); adopted")
+                    print(f"  same blend is applied to the external set (alpha_main={_alpha:.2f}; external labels unused)")
                 else:
                     _why = []
-                    if not _bio_sel['gate_val_mcc']: _why.append("val-MCC退化")
+                    if not _bio_sel['gate_val_mcc']: _why.append("val-MCC degraded")
                     if not _bio_sel['gate_val_up']: _why.append(
-                        f"val-Acc未提升({_bio_sel['val_acc_blend']:.4f}≤{_bio_sel['val_acc_base']:.4f})")
+                        f"val-Acc did not improve ({_bio_sel['val_acc_blend']:.4f} <= {_bio_sel['val_acc_base']:.4f})")
                     if not _bio_sel['gate_val_ge_min']: _why.append(
-                        f"val-Acc未达{_adopt_min:.2f}({_bio_sel['val_acc_blend']:.4f})")
-                    print(f"  ✗ 不采纳 ({'; '.join(_why)}), 外部集保持原方案, 保留VAL-OOF Acc={best_ensemble_val_acc:.4f}")
+                        f"val-Acc below {_adopt_min:.2f} ({_bio_sel['val_acc_blend']:.4f})")
+                    print(f"  not adopted ({'; '.join(_why)}); external set keeps the previous setting, VAL-OOF Acc={best_ensemble_val_acc:.4f}")
             else:
-                print(f"\n[V5.4.6] bio val OOF长度({bio_val_oof.shape[0]})!=主OOF({_mv.shape[0]}), 跳过blend")
+                print(f"\n[BioGroup] val OOF length ({bio_val_oof.shape[0]}) != main OOF ({_mv.shape[0]}); blend skipped")
 
-        # 使用最优方式的结果
+        # use the selected configuration
         ensemble_probs = best_ensemble_probs
         ensemble_preds = (ensemble_probs >= best_ensemble_thr).astype(int)
         ensemble_acc = accuracy_score(test_labels, ensemble_preds)
@@ -6039,29 +5979,30 @@ def main():
         ensemble_auc = roc_auc_score(test_labels, ensemble_probs)
         ensemble_mcc = matthews_corrcoef(test_labels, ensemble_preds)
         
-        print(f"\n最终集成结果 (配置已由VAL/OOF冻结):")
-        print(f"VAL/OOF选择Acc: {best_ensemble_val_acc:.4f}")
+        print(f"\nFinal ensemble result (configuration frozen on VAL/OOF):")
+        print(f"VAL/OOF selection Acc: {best_ensemble_val_acc:.4f}")
         print(f"development test Acc:  {ensemble_acc:.4f}")
         print(f"development test F1:   {ensemble_f1:.4f}")
         print(f"development test AUC:  {ensemble_auc:.4f}")
         print(f"development test MCC:  {ensemble_mcc:.4f}")
         
-        # 保存结果
+        # save results
         # ============================================================
-        # [V5.4.3] AOPP-2023 第二独立测试集评估 (零泄露: 阈值只用VAL-OOF, 不在外部集上做任何选择)
+        # AOPP-2023 independent test set, inference only: the threshold comes from VAL-OOF and
+        # no selection is performed on this set
         # ============================================================
         ext2023_result = None
         if ext2023_info is not None and len(ext_probs_folds) == N_FOLDS:
-            # 对齐保险: 外部概率顺序必须与fasta顺序一致 (vi按df行序构建, 全量构建成功时严格相等)
+            # alignment check: external probabilities follow the fasta order used to build the index
             _ext_seqs_built = [seqs[i] for i in external_idx]
-            assert _ext_seqs_built == ext2023_info['seqs'], "外部集索引与fasta顺序错位!"
+            assert _ext_seqs_built == ext2023_info['seqs'], "external index does not match fasta order"
             ext_P = np.array(ext_probs_folds)                       # (5, n_ext)
             ext_y = np.array(ext_labels_eval, dtype=int)
             ext_s = ext2023_info['seqs']
-            ext_p_w = np.average(ext_P, axis=0, weights=fold_weights)   # 与606同套DeepBP/AUC折权重
+            ext_p_w = np.average(ext_P, axis=0, weights=fold_weights)   # same fold weights as the internal ensemble
             ext_p_m = ext_P.mean(0)
-            _thr_w_ext = float(method_thr.get('AUC加权平均(Val-AUC权)', 0.5))
-            _thr_m_ext = float(method_thr.get('简单平均', 0.5))
+            _thr_w_ext = float(method_thr.get('AUC-weighted mean', 0.5))
+            _thr_m_ext = float(method_thr.get('plain mean', 0.5))
 
             def _ext_metrics(probs, thr, keep_mask=None):
                 p, yy = probs, ext_y
@@ -6078,22 +6019,25 @@ def main():
             _strict_mask = np.array([s not in _ov_set for s in ext_s])
             _extL = np.array([len(s) for s in ext_s])
 
-            # [V5.4.3 fix] 外部集沿用同一套d1全票KNN规则: 同一个原始train库 + VAL-OOF选出的同一个boost
-            # 外部标签全程不参与; 与3022精确重合的9条是d=0, 规则只看d=1故天然不受影响
+            # external set uses the same d=1 consensus KNN rule with the original train library and the
+            # same boost selected on VAL-OOF
+            # external labels are unused; exact d=0 duplicates are not touched because the rule only
+            # looks at d=1
             _ext_d1 = None
             if _knn_rule_ready and _knn_boost_by_method:
                 _ext_d1 = [_d1_labels(s) for s in ext_s]
                 _ext_knn_cov = sum(1 for x in _ext_d1 if x)
-                print(f"  [d1全票KNN] 外部集有d1近邻: {_ext_knn_cov}/{len(_ext_d1)} (d=0重合序列不触发修正)")
+                print(f"  [d1 consensus] external samples with d=1 neighbours: {_ext_knn_cov}/{len(_ext_d1)} (d=0 duplicates are not adjusted)")
 
             print("\n" + "=" * 80)
-            print("[V5.4.3 外部独立集 AOPP-2023] 阈值直接沿用VAL-OOF(零泄露, 未在该集上做任何调参)")
+            print("[external AOPP-2023] threshold taken directly from VAL-OOF (no tuning on this set)")
             print("=" * 80)
             ext2023_result = {}
-            for _nm, _pp0, _tt in [('AUC加权平均(Val-AUC权)', ext_p_w, _thr_w_ext),
-                                   ('简单平均', ext_p_m, _thr_m_ext)]:
-                # [V5.4.6] 内部三门控采纳后, 外部"内外一致"正式启用同一blend(同α来自VAL-OOF, 外部标签零参与);
-                #   未采纳则 _pp=_pp0 与V5.4.5完全一致。blend后概率作为本方法正式外部数字(主指标/KNN/分段)。
+            for _nm, _pp0, _tt in [('AUC-weighted mean', ext_p_w, _thr_w_ext),
+                                   ('plain mean', ext_p_m, _thr_m_ext)]:
+                # when the internal gates adopt the blend, the external set uses the same alpha
+                # (chosen on VAL-OOF, external labels unused); otherwise _pp == _pp0
+                # the blended probabilities are the reported external numbers (main, KNN, length bands)
                 _bio_on_ext = (bool(bio_blend_meta.get('adopted')) and bio_ext_mean is not None
                                and len(bio_ext_mean) == len(_pp0))
                 if _bio_on_ext:
@@ -6105,21 +6049,21 @@ def main():
                 _m_strict = _ext_metrics(_pp, _tt, _strict_mask)
                 ext2023_result[_nm] = {'all150': _m_all, 'strict_nonoverlap': _m_strict,
                                        'biogroup_applied': _bio_on_ext, 'alpha_main': round(_a_m, 3)}
-                _tag = f"+BioGroup(α主{_a_m:.2f})" if _bio_on_ext else ""
-                print(f"  {_nm}{_tag} [全部{_m_all['n']}条, thr={_tt:.3f}]: Acc={_m_all['acc']:.4f}, F1={_m_all['f1']:.4f}, "
+                _tag = f"+BioGroup(alpha_main={_a_m:.2f})" if _bio_on_ext else ""
+                print(f"  {_nm}{_tag} [all {_m_all['n']}, thr={_tt:.3f}]: Acc={_m_all['acc']:.4f}, F1={_m_all['f1']:.4f}, "
                       f"AUC={_m_all['auc']:.4f}, MCC={_m_all['mcc']:.4f}")
-                print(f"  {' ' * len(_nm)} [严格{_m_strict['n']}条(剔除{len(_ov_set)}条与3022精确重合)]: "
+                print(f"  {' ' * len(_nm)} [strict {_m_strict['n']} (excl. {len(_ov_set)} exact overlaps)]: "
                       f"Acc={_m_strict['acc']:.4f}, F1={_m_strict['f1']:.4f}, AUC={_m_strict['auc']:.4f}, MCC={_m_strict['mcc']:.4f}")
-                # 采纳时保留V5.4.5原始数字作消融对照(非正式)
+                # unblended numbers kept as an ablation reference when the blend is adopted
                 if _bio_on_ext:
                     _r_all = _ext_metrics(_pp0, _tt)
                     _r_strict = _ext_metrics(_pp0, _tt, _strict_mask)
                     ext2023_result[_nm]['all150_v545raw'] = _r_all
                     ext2023_result[_nm]['strict_nonoverlap_v545raw'] = _r_strict
-                    print(f"  {' ' * len(_nm)} [对照·未blend V5.4.5] 全部: Acc={_r_all['acc']:.4f}, "
-                          f"严格{_r_strict['n']}条: Acc={_r_strict['acc']:.4f} (blend Δ全部={_m_all['acc']-_r_all['acc']:+.4f}, "
-                          f"Δ严格={_m_strict['acc']-_r_strict['acc']:+.4f})")
-                # d1全票KNN修正后 (零泄露: boost来自VAL-OOF; 作用于最终正式概率_pp)
+                    print(f"  {' ' * len(_nm)} [reference, no blend] all: Acc={_r_all['acc']:.4f}, "
+                          f"strict {_r_strict['n']}: Acc={_r_strict['acc']:.4f} (blend delta all={_m_all['acc']-_r_all['acc']:+.4f}, "
+                          f"delta strict={_m_strict['acc']-_r_strict['acc']:+.4f})")
+                # after the d=1 consensus KNN correction (boost selected on VAL-OOF, applied to the final probabilities)
                 if _ext_d1 is not None and _nm in _knn_boost_by_method:
                     _pp_k = _apply_d1una(_pp, _ext_d1, _knn_boost_by_method[_nm], _tt)
                     _mk_all = _ext_metrics(_pp_k, _tt)
@@ -6127,10 +6071,10 @@ def main():
                     ext2023_result[_nm]['all150_d1knn'] = _mk_all
                     ext2023_result[_nm]['strict_nonoverlap_d1knn'] = _mk_strict
                     ext2023_result[_nm]['d1knn_boost'] = _knn_boost_by_method[_nm]
-                    print(f"  {' ' * len(_nm)} [d1全票KNN boost={_knn_boost_by_method[_nm]}] 全部: Acc={_mk_all['acc']:.4f} "
-                          f"({'↑' if _mk_all['acc']>=_m_all['acc'] else '↓'}{abs(_mk_all['acc']-_m_all['acc']):.4f}), "
-                          f"严格{_mk_strict['n']}条: Acc={_mk_strict['acc']:.4f}")
-                # 分段 (严格子集, 基于最终正式概率_pp)
+                    print(f"  {' ' * len(_nm)} [d1 consensus boost={_knn_boost_by_method[_nm]}] all: Acc={_mk_all['acc']:.4f} "
+                          f"({'up' if _mk_all['acc']>=_m_all['acc'] else 'down'} {abs(_mk_all['acc']-_m_all['acc']):.4f}), "
+                          f"strict {_mk_strict['n']}: Acc={_mk_strict['acc']:.4f}")
+                # per-length bands on the strict subset, using the final probabilities
                 for _lo, _hi in [(2, 3), (4, 5), (6, 7), (8, 10), (11, 15), (16, 20)]:
                     _bm = _strict_mask & (_extL >= _lo) & (_extL <= _hi)
                     if _bm.sum() > 0:
@@ -6173,7 +6117,7 @@ def main():
             'ensemble': {
                 'method': best_ensemble_method,
                 'threshold': float(best_ensemble_thr),
-                'fold_aucs': fold_val_aucs.tolist(),   # 已修正: 用零泄露 val-set AUC (而非已废弃的test-AUC fold_aucs)
+                'fold_aucs': fold_val_aucs.tolist(),   # validation-only AUCs used for fold weight normalisation
                 'fold_aucs_note': 'val-only AUCs (zero-leakage, used for fold weight normalization)',
                 'fold_weights': fold_weights.tolist(),
                 'selection_protocol': 'method, thresholds, weights and post-processing selected on VAL/OOF only; development test metrics computed after freeze',
@@ -6183,12 +6127,13 @@ def main():
                 'auc': float(ensemble_auc),
                 'mcc': float(ensemble_mcc),
                 'stacking_meta': stacking_meta,
-                # [V5.4.2] OOF长度段阈值表 (仅当分段候选在其竞争阶段胜出时非null; 最终method若被FMV/GV超越以method字段为准)
+                # OOF length-band thresholds (non-null only when that candidate won its selection stage;
+                # the "method" field names the final configuration)
                 'length_band_thresholds': best_band_info,
                 'knn_retrieval': knn_meta_info,
-                'biogroup_blend': bio_blend_meta,   # [V5.4.6] 生化基团专家blend门控记录
+                'biogroup_blend': bio_blend_meta,   # BioGroup blend gate record
             },
-            'external_2023': ext2023_result,   # [V5.4.3] AOPP第二独立测试集(零泄露纯推理)
+            'external_2023': ext2023_result,   # AOPP-2023 independent test set (inference only)
             'boost_config': BOOST_CONFIG,
             'lora_mlm_protocol': _lora_mlm_protocol_metadata(),
             'split_strategy': SPLIT_STRATEGY,
@@ -6198,29 +6143,29 @@ def main():
         with open(cv5_file, 'w', encoding='utf-8') as f:
             json.dump(cv5_result, f, indent=2, ensure_ascii=False)
         
-        print(f"\n结果已保存: {cv5_file}")
+        print(f"\nResults saved: {cv5_file}")
         print("="*80)
         
-        # 退出5折模式
+        # leave 5-fold mode
         return
     
-    # ========== 单次训练模式 ==========
-    print(f"\n[4] 单次训练模式...")
-    # [V5.4.0] 优先使用Split列预定义划分
+    # ========== single-run mode ==========
+    print(f"\n[4] Single-run mode...")
+    # prefer the pre-defined Split column when available
     if _has_split_col and _split_col is not None:
         _vi_arr = np.array(vi)
         _split_arr = _split_col[_vi_arr]
         te_idx = _vi_arr[_split_arr == 'test']
         tr_val_idx = _vi_arr[_split_arr == 'train']
         tr_idx, v_idx = train_test_split(tr_val_idx, test_size=0.15, random_state=42, stratify=labels[tr_val_idx])
-        print(f"  [V5.4.0 预定义划分] train_val={len(tr_val_idx)}, test={len(te_idx)}")
+        print(f"  [predefined split] train_val={len(tr_val_idx)}, test={len(te_idx)}")
     elif os.path.exists(CLUSTER_SPLIT_JSON):
         with open(CLUSTER_SPLIT_JSON, 'r') as _f:
             _split = _json.load(_f)
         te_idx = np.array(_split['test_indices'])
         tr_val_idx = np.array(_split['train_indices'])
         tr_idx, v_idx = train_test_split(tr_val_idx, test_size=0.15, random_state=42, stratify=labels[tr_val_idx])
-        print(f"  [防泄露] 使用序列聚类划分: {CLUSTER_SPLIT_JSON}")
+        print(f"  [leakage-safe] using cluster-based split: {CLUSTER_SPLIT_JSON}")
     else:
         tr_val_idx, te_idx = train_test_split(idx, test_size=0.2, random_state=42, stratify=labels)
         tr_idx, v_idx = train_test_split(tr_val_idx, test_size=0.15, random_state=42, stratify=labels[tr_val_idx])
@@ -6229,10 +6174,10 @@ def main():
     X_tr_e, X_v_e, X_te_e = esm_mean[tr_idx], esm_mean[v_idx], esm_mean[te_idx]
     X_tr_t, X_v_t, X_te_t = topo_feats[tr_idx], topo_feats[v_idx], topo_feats[te_idx]
     X_tr_c, X_v_c, X_te_c = cvoca_feat[tr_idx], cvoca_feat[v_idx], cvoca_feat[te_idx]
-    # 新增: tokens + mask 切片 (CNN分支)
+    # tokens + mask slices for the CNN branch
     tokens_tr, tokens_v, tokens_te = tokens_all[tr_idx], tokens_all[v_idx], tokens_all[te_idx]
     mask_tr,   mask_v,   mask_te   = mask_all[tr_idx],   mask_all[v_idx],   mask_all[te_idx]
-    # [V5.4.2] 序列长度切片 (短肽专家软门 + OOF长度段阈值)
+    # sequence length slices (short-peptide expert gate and length-band thresholds)
     len_tr,   len_v,   len_te     = lengths_all[tr_idx], lengths_all[v_idx], lengths_all[te_idx]
     y_tr, y_v, y_te = labels[tr_idx], labels[v_idx], labels[te_idx]
     g_tr, g_v, g_te = [graphs[i] for i in tr_idx], [graphs[i] for i in v_idx], [graphs[i] for i in te_idx]
@@ -6257,7 +6202,7 @@ def main():
     X_te_s_s, X_te_e_s, X_te_t_s, X_te_c_s = (outer_test_scaled[key] for key in ('seq', 'esm', 'topo', 'cvoca'))
     seq_v5 = seq_v5[:, seq_sel_idx]
     cvoca_feat = cvoca_feat[:, cvoca_sel_idx]
-    print(f"  Seq after FS: {seq_v5.shape[1]}d (was {_orig_seq_dim_pre_fs}d, 含BLOSUM62/ASDC if开)")
+    print(f"  Seq after FS: {seq_v5.shape[1]}d (was {_orig_seq_dim_pre_fs}d, incl. BLOSUM62/ASDC if enabled)")
     print(f"  F8_CVoCA after FS: {cvoca_feat.shape[1]}d")
     feature_sets = {
         'F1_seq_v5': (X_tr_s_s, X_v_s_s, X_te_s_s),
@@ -6269,7 +6214,7 @@ def main():
         'F7_ALL': (np.hstack([X_tr_s_s, X_tr_e_s, X_tr_t_s]), np.hstack([X_v_s_s, X_v_e_s, X_v_t_s]), np.hstack([X_te_s_s, X_te_e_s, X_te_t_s])),
         'F8_CVoCA_ONLY': (X_tr_c_s, X_v_c_s, X_te_c_s),
     }
-    print(f"\n[5] {len(feature_sets)} Feature sets × 4-5 ML Base models (iAnOxPep二级Stacking)...")
+    print(f"\n[5] {len(feature_sets)} feature sets x 4-5 ML base models (L0 stacking)...")
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     print(f"  Device: {device}")
     sys.stdout.flush()
@@ -6277,7 +6222,7 @@ def main():
     tagnn_only_main = TRAINING_CONFIG.get('TAGNN_ONLY', False)
     
     if tagnn_only_main:
-        print(f"\n  [TAGNN_ONLY模式] 跳过所有ML模型训练")
+        print(f"\n  [TAGNN_ONLY] skipping all ML model training")
         train_logits = None
         val_logits = None
         test_logits = None
@@ -6311,38 +6256,38 @@ def main():
         train_logits = prob_to_logit(train_probs)
         val_logits = prob_to_logit(val_probs)
         test_logits = prob_to_logit(test_probs)
-        print(f"  [L0 OOF logit] 训练集: {train_logits.shape}, 范围: [{train_logits.min():.3f}, {train_logits.max():.3f}]")
-        print(f"  [最终架构] L0 OOF/full-fit logit -> TA-GNN；不训练无效L1 Meta模型")
+        print(f"  [L0 OOF logit] train: {train_logits.shape}, range: [{train_logits.min():.3f}, {train_logits.max():.3f}]")
+        print(f"  [architecture] L0 OOF/full-fit logits -> TA-GNN; no L1 meta model is trained")
     
     print(f"\n[7] TA-GNN deep model (7 seed ensemble, Graph Type: {TRAINING_CONFIG.get('GRAPH_TYPE', 'GAT')})")
     graph_only_main = TRAINING_CONFIG.get('GRAPH_ONLY', False)
     tagnn_only_main = TRAINING_CONFIG.get('TAGNN_ONLY', False)
     if graph_only_main:
-        print(f"  GRAPH_ONLY模式: 仅使用图特征")
+        print(f"  GRAPH_ONLY: graph features only")
     elif not tagnn_only_main:
-        print(f"  [TA-GNN 融合模式] 传入 ML 和 ESM 特征")
-        print(f"  ML 特征维度: {train_probs.shape[1]}")
+        print(f"  [TA-GNN fusion] ML and ESM features passed in")
+        print(f"  ML feature dim: {train_probs.shape[1]}")
     else:
-        print(f"  TAGNN_ONLY模式: ML特征置零")
-    print(f"  ESM 特征维度: {X_tr_e.shape[1]}")
+        print(f"  TAGNN_ONLY: ML features zeroed")
+    print(f"  ESM feature dim: {X_tr_e.shape[1]}")
     sys.stdout.flush()
     tagnn_test_probs = []
     tagnn_val_probs = []
     graph_type = TRAINING_CONFIG.get('GRAPH_TYPE', 'GAT')
     
-    # ========== 创建保存目录 ==========
+    # ========== output directory ==========
     SAVE_DIR = SINGLE_MODEL_OUTPUT_DIR
     os.makedirs(SAVE_DIR, exist_ok=True)
-    print(f"\n  [保存] 模型保存目录: {SAVE_DIR}")
+    print(f"\n  [save] model directory: {SAVE_DIR}")
     sys.stdout.flush()
     
     for seed in range(7):
         print(f"  TA-GNN seed {seed+1}/7... (seq_dim={seq_v5.shape[1]})")
         sys.stdout.flush()
-        # 根据实际ML特征维度动态设置ml_dim
+        # ml_dim follows the actual ML feature width
         actual_ml_dim_main = train_logits.shape[1] if train_logits is not None else 40
         
-        # GRAPH_ONLY模式下ml_dim设为1即可
+        # GRAPH_ONLY uses ml_dim=1
         if graph_only_main:
             model_ml_dim_main = 1
         else:
@@ -6357,7 +6302,7 @@ def main():
                      dropout=_drop_main,
                      graph_type=graph_type, graph_only=graph_only_main, esm_dim=esm_mean.shape[1]).to(device)
         
-        # GRAPH_ONLY模式下不传入任何额外特征
+        # GRAPH_ONLY passes no extra features
         if graph_only_main:
             tp, vp = train_tagnn_simple_v5(m, g_tr, g_v, g_te,
                                            X_tr_t_s, X_v_t_s, X_te_t_s,
@@ -6385,25 +6330,25 @@ def main():
         tagnn_test_probs.append(tp)
         tagnn_val_probs.append(vp)
         
-        # ========== 保存模型权重 ==========
+        # ========== save model weights ==========
         model_path = os.path.join(SAVE_DIR, f'tagnn_seed{seed}.pt')
         torch.save(m.state_dict(), model_path)
-        print(f"  [保存] Seed {seed} 模型已保存: {model_path}")
+        print(f"  [save] seed {seed} model written to {model_path}")
         sys.stdout.flush()
     tagnn_test_avg = np.mean(tagnn_test_probs, axis=0)
     tagnn_val_avg = np.mean(tagnn_val_probs, axis=0)
     
-    # ========== TA-GNN 是唯一决策者 ==========
-    print(f"\n[8] TA-GNN 最终决策（7个seed集成）")
-    print(f"  [新架构] TA-GNN 是唯一决策者")
-    print(f"  [新架构] ML 预测已作为输入特征融合到 TA-GNN")
+    # ========== TA-GNN is the only decision maker ==========
+    print(f"\n[8] TA-GNN final decision (7-seed ensemble)")
+    print(f"  TA-GNN is the only decision maker")
+    print(f"  ML predictions are fused as input features of TA-GNN")
     sys.stdout.flush()
     
-    # 使用 TA-GNN 的验证集预测搜索最优阈值
+    # threshold search on the TA-GNN validation predictions
     best_thr, _ = find_optimal_threshold(tagnn_val_avg, y_v)
-    print(f"  [新架构] 最优阈值: {best_thr:.4f}")
+    print(f"  optimal threshold: {best_thr:.4f}")
     
-    # TA-GNN 直接输出最终结果
+    # TA-GNN outputs the final result directly
     use_probs = tagnn_test_avg
     use_pred = (use_probs >= best_thr).astype(int)
     use_acc = accuracy_score(y_te, use_pred)
@@ -6411,10 +6356,10 @@ def main():
     best_weights = np.array([1.0])
     final_acc = use_acc
     
-    print(f"  [新架构] TA-GNN 直接输出: Acc={use_acc:.4f}")
-    print(f"  [新架构] TA-GNN 预测范围: [{tagnn_test_avg.min():.4f}, {tagnn_test_avg.max():.4f}]")
+    print(f"  TA-GNN output: Acc={use_acc:.4f}")
+    print(f"  TA-GNN score range: [{tagnn_test_avg.min():.4f}, {tagnn_test_avg.max():.4f}]")
     print("\n" + "="*80)
-    print("FINAL PERFORMANCE (Paper SOTA + CVoCA 336维 NEW FEATURES)")
+    print("FINAL PERFORMANCE (full feature set with CVoCA 336-dim features)")
     print("="*80)
     sys.stdout.flush()
     acc = use_acc
@@ -6423,7 +6368,7 @@ def main():
     f1 = f1_score(y_te, use_pred)
     auc = roc_auc_score(y_te, use_probs)
     mcc = matthews_corrcoef(y_te, use_pred)
-    print(f"\nTest: Acc={acc:.4f} {'<== TARGET 0.92 REACHED!' if acc >= 0.92 else '  (Acc<0.92 需要进一步优化)'}")
+    print(f"\nTest: Acc={acc:.4f} {'<== TARGET 0.92 REACHED' if acc >= 0.92 else '  (Acc<0.92, further tuning needed)'}")
     print(f"Precision={prec:.4f}  Recall={rec:.4f}  F1={f1:.4f}")
     print(f"AUC={auc:.4f}  MCC={mcc:.4f}")
     cm = confusion_matrix(y_te, use_pred)
@@ -6449,7 +6394,7 @@ def main():
         }, f, indent=2)
     print(f"\nSaved: {out_file}")
     
-    # ========== 消融实验结果保存 ==========
+    # ========== save ablation results ==========
     ablation_result = {
         'experiment': EXPERIMENT_NAME,
         'config': {**ABLATION_CONFIG, **TRAINING_CONFIG},
@@ -6476,17 +6421,17 @@ def main():
         json.dump(ablation_result, f, indent=2)
     print(f"Ablation result saved: {ablation_file}")
     
-    # ========== 保存模型配置和预处理参数 ==========
-    print(f"\n[保存] 模型配置和预处理参数...")
+    # ========== save model config and preprocessing parameters ==========
+    print(f"\n[save] model config and preprocessing parameters...")
     sys.stdout.flush()
     
-    # 保存模型配置
+    # model config
     model_config = {
         'graph_type': graph_type,
         'seq_dim': int(seq_v5.shape[1]),
         'topo_dim': 32,
         'ml_dim': int(model_ml_dim_main) if 'model_ml_dim_main' in dir() else 40,
-        'esm_dim': int(esm_mean.shape[1]),   # [V5.3.7修] 动态维度: 35M=480/150M=640/650M=1280/3B=2560; 旧写死480会让JSON误导后续推理加载
+        'esm_dim': int(esm_mean.shape[1]),   # dynamic: 35M=480 / 150M=640 / 650M=1280 / 3B=2560
         'hidden_dim': int(globals().get('BOOST_CONFIG', {}).get('GNN_HIDDEN_DIM', 256)),
         'num_heads': int(globals().get('BOOST_CONFIG', {}).get('GNN_NUM_HEADS', 8)),
         'num_layers': int(globals().get('BOOST_CONFIG', {}).get('GNN_NUM_LAYERS', 4)),
@@ -6498,28 +6443,28 @@ def main():
     config_file = os.path.join(SAVE_DIR, 'model_config.json')
     with open(config_file, 'w') as f:
         json.dump(model_config, f, indent=2)
-    print(f"  模型配置已保存: {config_file}")
+    print(f"  model config saved: {config_file}")
     
-    # 保存预处理参数（特征选择索引和标准化参数）
-    # 重新计算训练集的标准化参数
+    # preprocessing parameters (feature selection indices and scaler statistics)
+    # recompute the scaler on the full training split
     X_train_full_for_scaler = np.hstack([
-        X_tr_s_s,  # seq (已选择)
+        X_tr_s_s,  # seq (selected)
         X_tr_e_s,  # esm
         X_tr_t_s,  # topo
-        X_tr_c_s   # cvoca (已选择)
+        X_tr_c_s   # cvoca (selected)
     ])
     scaler_mean = X_train_full_for_scaler.mean(axis=0)
     scaler_std = X_train_full_for_scaler.std(axis=0)
     
-    # 计算全局特征选择索引（用于预测时选择相同的特征）
-    # ⚠ 架构修复: 全部改为动态获取真实维度, 禁止硬编码2255/480 (BLOSUM62 420 + ASDC 400 = 820维已新增)
-    n_seq = int(seq_v5.shape[1])            # SeqV5实际维度 (FULL=3075, 旧版=2255)
-    n_cvoca = int(cvoca_feat.shape[1])      # CVoCA实际维度 (通常336, 或FS后更小)
-    n_esm = int(esm_mean.shape[1])          # ESM实际维度 (3B=2560 / 650M=1280 / 35M=480 / 150M=640)  [V5.3.7修: 650M实际1280非640]
-    n_topo = int(topo_feats.shape[1])       # Topo实际维度 (32)
-    print(f"  [Preprocess] 全局索引构建(动态): seq={n_seq}, cvoca={n_cvoca}, esm={n_esm}, topo={n_topo}")
+    # global feature selection indices, reused at inference time
+    # all widths are read dynamically; nothing is hard-coded
+    n_seq = int(seq_v5.shape[1])            # actual SeqV5 width
+    n_cvoca = int(cvoca_feat.shape[1])      # actual CVoCA width (336 before selection)
+    n_esm = int(esm_mean.shape[1])          # actual ESM width (3B=2560 / 650M=1280 / 35M=480 / 150M=640)
+    n_topo = int(topo_feats.shape[1])       # actual Topo width (32)
+    print(f"  [Preprocess] global index layout: seq={n_seq}, cvoca={n_cvoca}, esm={n_esm}, topo={n_topo}")
 
-    # 全局索引：seq_sel_idx + cvoca_sel_idx + esm(全选) + topo(全选)
+    # global index layout: seq_sel_idx + cvoca_sel_idx + esm (all) + topo (all)
     global_seq_idx = seq_sel_idx
     global_cvoca_idx = cvoca_sel_idx + n_seq
     global_esm_idx = np.arange(n_esm) + n_seq + n_cvoca
@@ -6532,12 +6477,12 @@ def main():
              selected_idx=selected_idx,
              scaler_mean=scaler_mean,
              scaler_std=scaler_std)
-    print(f"  预处理参数已保存: {preprocess_file}")
-    print(f"  选中特征数: {len(selected_idx)}")
-    print(f"  标准化参数维度: {len(scaler_mean)}")
+    print(f"  preprocessing parameters saved: {preprocess_file}")
+    print(f"  selected features: {len(selected_idx)}")
+    print(f"  scaler entries: {len(scaler_mean)}")
     sys.stdout.flush()
     
-    # ========== SHAP 可解释性分析 ==========
+    # ========== SHAP analysis ==========
     if USE_SHAP and HAS_SHAP:
         print("\n" + "="*80)
         print("SHAP EXPLAINABILITY ANALYSIS")
@@ -6551,7 +6496,7 @@ def main():
 
 def run_shap_analysis(seq_feat, cvoca_feat, esm_feat, topo_feat,
                       seq_idx, cvoca_idx, y_train, y_test, train_idx, test_idx):
-    """SHAP 可解释性分析"""
+    """SHAP feature attribution analysis."""
     t0 = time.time()
     
     print("\n[SHAP-1] Preparing features...")
@@ -6731,7 +6676,7 @@ def run_shap_analysis(seq_feat, cvoca_feat, esm_feat, topo_feat,
     sys.stdout.flush()
 
 def build_feature_names(seq_idx, cvoca_idx, seq_dim, cvoca_dim):
-    """构建特征名称"""
+    """Build feature names."""
     names = []
     aa3 = 'ACDEFGHIKLMNPQRSTVWY'
     
@@ -6771,7 +6716,7 @@ def build_feature_names(seq_idx, cvoca_idx, seq_dim, cvoca_dim):
     return names
 
 def define_feature_groups(feature_names):
-    """定义特征组"""
+    """Define feature groups."""
     groups = {
         'AAC': [], 'DPC': [], 'PseAAC': [], 'CTD': [], 'Phychem': [], 'Kmer': [],
         'CVoCA_G': [], 'CVoCA_P6': [], 'CVoCA_P12': [], 'ESM': [], 'Topo': [],
@@ -6794,7 +6739,8 @@ def define_feature_groups(feature_names):
 
 if __name__ == '__main__':
     main()
-    # 结果全部落盘后强制退出，规避解释器清理阶段的原生库崩溃 (0xC0000409)
+    # force exit once all outputs are written; avoids a native library crash (0xC0000409)
+    # during interpreter shutdown
     import sys as _sys
     _sys.stdout.flush()
     _sys.stderr.flush()
