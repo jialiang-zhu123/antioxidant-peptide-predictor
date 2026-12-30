@@ -1,0 +1,326 @@
+﻿sequence,length,keep,source,paper,doi,p90_per_peptide_DOI,positive_dbs,negative_annot,final_keep,final_reason
+AAAFEGKW,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+AGAPDERGPGPAAR,14,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与ext150外部考卷重合(泄漏)
+AGEQGFEYVTFR,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+AMRLTGNRPCIGAT,14,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+AMRLTGNRPCLYAT,14,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+AMRLTYNRPGLYAT,14,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+APAPAPAPAPAPAPEPKE,18,False,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,local_neg_file,False,阴性标注冲突(原剔除)
+APGFANAT,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+APSY,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+ARFEELCSDLFR,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+ASDEQDSVRL,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+ATVY,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+AVPYPQRDMIQAF,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+AVRSPAQILQWQ,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+CCAGWAAWS,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+CCCCSVQK,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+CMENSAEPEQSLACQCL,17,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+CMENSAEPEQSLVCQCL,17,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+CTKKHKPNC,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+CYY,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+DDDY,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+DFPGF,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+DFPGY,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+DHH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+DPPNPKNL,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+DQAKAFLEKDNK,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+DYDD,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+EAGPSIVHR,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+EAPLNPKA,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+EDEQKFWGK,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+EDIVCW,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+EFPAVP,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+EHGGPFH,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+EHH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+EINTVQVTS,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+ETKNDEASVEQIK,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+EWLPN,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FAGDDAPRR,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FDWF,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FEPAVP,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FFGT,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FIW,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FLPGLIKVAVGVGSTILCKITKKC,24,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FNQLAALNSAAYLQQQQLLPFSQLA,25,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FPGAGP,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+FPGGETEALRR,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+FPKYPVEPF,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+FPPWF,5,False,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,local_neg_file,False,阴性标注冲突(原剔除)
+FPPWVL,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FSDIPNPIGSE,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+FSDIPNPIGSEN,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FSDIPNPIGSENSEKTTMPLW,21,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+FSWF,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FSWP,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+FY,2,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+GDLAYLDQGHR,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+GDMNP,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+GFFKWHPRCGEEHSMWT,17,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+GGGAFSGKDPTKVDR,15,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+GGTCVIRGCVPKKLM,15,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+GIWAPWPPRAGLC,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+GKPVAVPA,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+GLLDSVKEGLKKVAGQLLDTLKCKISGCTPA,31,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,>30aa
+GLPGPIGPPGPR,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+GLPQEVLN,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+GPTGPAGP,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+GVPY,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+GWANTLKNVAGGLCKMTGAA,20,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+GWCYHCWKKG,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+GWPHLEDNYLDW,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HAH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HCTTFMI,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HHH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HIH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HKH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+HMWPG,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+HRH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+HVH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+IAY,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IESPPEIN,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IGRDPTWSHLAASCLKCIFDDLPKTHN,27,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+IGSLI,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IITQ,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IKW,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IPP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+IQYVLSR,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+ISPRILSYNLR,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+IYVFVR,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+KALNEINQF,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+KAVPYPQ,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+KDNEEAEAKPT,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+KHH,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+KNQDKTEIPT,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+KTKK,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+KVLLLLL,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+KVLLLLNFPLLL,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+KYIPIQYVLS,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+LVKRP,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LDIQK,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LFADP,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LFGW,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LFPW,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+LFW,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+LHFP,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LLLRL,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LLLRW,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+LLPPWLCPRNK,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+LLW,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LNALEPDNTVQSEAGTIETWNPK,23,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+LNSGDALRVPSGTTYY,16,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+LPDWT,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LSPGV,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+LTSGSANATGSR,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+LYYYH,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+MAAGTNLLDTK,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+MFAEWQPR,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+MLRSIGIPARL,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+MNDRVNQGE,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+MWHP,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+MWTD,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+NVPGEIVESL,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+NWDDMEK,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+PAPPPPPP,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PAR,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+PEILPDGDHD,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+PEW,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+PFPGPLPN,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PIGSENS,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PKYPVEPF,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PLMW,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PPFH,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+PWKGWRGRS,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+PYK,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QAEP,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QDGFQGAH,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QEAE,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QEP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QGPIGPR,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QLADVSPAAFLTQQQLLPFYLHAM,24,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+QWFH,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+QYVLSRYPSYGLN,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+RDRHQKIG,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+RENIDKPSRA,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+RGGY,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+RHPHPHLSFM,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+RHR,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+RIY,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SALLRSIPA,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SATTAIYMNALL,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+SDITRPGGNM,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+SFLGP,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SGDNLRFP,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SGE,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SGLPGPIGPPGPR,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SGP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SGPAGIAGPAGPRGPAGPNGPPGKD,25,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SHGGPFH,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+AOXP_test2,,True,入选重训
+SKKGL,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+SLPQNIPP,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SPPEINTVQ,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SSYPGQLT,8,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SWMHQPHQPLPPT,13,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+SYPTECRCR,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+TIL,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+TQTVCNFTDGALVQHQEWDGK,21,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+TSKT,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,False,与RLAnOx独立测试重合(泄漏)
+TVM,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+TVQVT,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+TVQVTST,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+TVQVTSTAV,9,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+VAPFPQPVVPYPQR,14,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VDTR,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VEP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VGPWQK,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,False,与RLAnOx独立测试重合(泄漏)
+VIPFLACRPLGL,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+VNP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VPP,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VTAGLVGGGAGK,12,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+VVHN,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+VYPFPGPLPN,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+WAAWGIS,7,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+WDVK,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+WGN,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+WHKNCFRCAKCGKSL,15,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+WPGDL,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+WWRGAWKGCIS,11,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YAVT,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YEA,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+YFYP,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+YIPIQYVLSR,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YLGYLEQLLR,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YLLF,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YPGQLT,6,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YQ,2,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YQEPVLGPVR,10,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YTVVP,5,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS,,True,入选重训
+YVM,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+YVPR,4,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+YYC,3,True,AOXP_dataPOS,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_dataPOS+Antioxipred,,True,入选重训
+YLSF,4,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LPSYVN,6,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+SPHWNVN,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+ESWNPRDPQF,10,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GNLYSPHWNVN,11,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+ESWNPRDPQ,9,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+WNPRDPQ,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+AQRDAGLL,8,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+QEGPFVR,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+DVPPPRGPL,9,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GSAGPAGPSGPRGP,14,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LGDARNSPAPP,11,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+RMM,3,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+EAGSEHLETK,10,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LPEFGLL,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FSLDLP,6,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GTEGRGW,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GNYPEWK,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+TSRNNPF,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+PE,2,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+KFGW,4,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+CIRAKLC,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GPEKIFYDGPYL,12,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FASYPVKK,8,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GSPVWIIPEPT,11,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+IAISPSYPIK,10,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+QPGDY,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+VGSYEDPYH,9,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FGEAAPYLRK,10,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+ALSPFFKE,8,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+GTMVGC,6,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FGMTST,6,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+VGYHSHF,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+ISRRR,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FLLLSIVG,8,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+HFP,3,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+SPDIFNPQ,8,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+SSPDIFNPQ,9,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+DHHDPIMPYL,10,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+EDEGTYKCVLS,11,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+VGGLL,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LVFPV,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+SGAALGGAA,9,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LIIKKSL,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+LKFL,4,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+QLLF,4,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+WLAYG,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+HFCGG,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+MLRVYLR,7,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+DGPD,4,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+TIPEE,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+TYRPG,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+YTPAP,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+MPW,3,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+YPSKPT,6,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+YGALT,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+YTLLQ,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FGYGP,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+FGYPA,5,True,AOXP_test2,"Zhang et al., ACS Omega 2026 (AOXP)",10.1021/acsomega.6c07491,,AOXP_test2,,True,入选重训
+WNLNAN,6,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+SLDFPALW,8,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+FESFFL,6,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+FQTLF,5,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+SYLQGF,6,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+LFF,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1007/s00217-009-1093-1,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+DLIN,4,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.4315/0362-028X-67.9.1939,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+LWL,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+PWK,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+PWM,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWD,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWF,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWK,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWM,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWS,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RWV,3,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1021/jf021191n,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+RINKK,5,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1051/lait:2007019,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+PLAPQA,6,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2010.11.146,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+VPVQA,5,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2010.11.146,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+SDNRNQGY,8,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.3390/ijms161226155,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+IQVPL,5,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.3390/ijms161226155,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+AVNVDDPSK,9,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2015.11.092,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+KFNRPETT,8,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2015.11.092,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+PGLPKK,6,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2018.01.033,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+ASLLPPY,7,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2018.01.033,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+VALGVPHH,8,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2018.01.033,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+VPPLYPN,7,False,AnOxPePred_p90_FRS0,"Olsen et al., Sci Rep 2020 (AnOxPePred)",10.1038/s41598-020-78319-w,10.1016/j.foodchem.2018.01.033,,AnOxPePred_p90_FRS0+local_neg_file,False,阴性标注冲突(原剔除)
+SFGAKNAVKNGLQKLRNQCQANNYQGPFCDIFKKNP,36,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+WLSF,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+TSVLR,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+YYPFKGFA,8,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+AFNVDERLAR,10,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+SLPGGYGL,8,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+IEQI,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FPFF,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+LPVPQ,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+HYFL,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+KLLHA,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+GWFK,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+GCFRYACGAFY,11,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+PATGDLTDFLK,11,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+GSPGPQGPPGSIGPQ,15,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+MSFRFY,6,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+EPLRY,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FIGR,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FILR,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FQRL,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FRAL,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+KFL,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+KLF,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+EVGA,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+KLL,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+AGVL,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+VAAV,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+VAGL,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+QLL,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+YDYD,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+QDYD,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+GRW,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+ARW,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+DDGGK,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+YPAGP,5,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+FAGDDAPR,8,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+QEYDESGPSIVHR,13,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+DLCRPCGPTPLA,12,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+PGRW,4,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)
+PAW,3,False,local_neg_file,本项目早期数据工程,,,,无任何标注来源,False,阴性标注冲突(原剔除)

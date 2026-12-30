@@ -1,0 +1,296 @@
+{
+  "protocol": {
+    "model": "TA-GNN v5.4.7-corrected-lean, 与 pu_retrain_v3 完全同协议",
+    "fix": "扩编正例 476→231: 剔除444条阴性污染(AnOxPePred p90 FRS=0/AnOxPP阴/本地阴性文件), 仅保留可溯源文献正例",
+    "clean_source": "r3_data/extra_pos_clean_candidates.csv (AOXP dataPOS/test2, Zhang et al. ACS Omega 2026, 10.1021/acsomega.6c07491)",
+    "excluded": {
+      "len>30": 1,
+      "非标准AA": 0,
+      "ext150泄漏": 1,
+      "rlx_ind泄漏": 23,
+      "库内重合": 0
+    },
+    "folds": 5,
+    "epochs": 200,
+    "patience": 50,
+    "lr": 0.0002,
+    "bs_pos": 32,
+    "bs_unlab": 32,
+    "mmd_lambda": 0.5,
+    "unlabeled_pool": "AOPP train neg + walnut(1693)",
+    "selection": "val AUC only; T9 从不用于任何决策"
+  },
+  "pi_estimate": {
+    "raw": 0.5997459619317779,
+    "used": 0.5997459619317779
+  },
+  "contaminated_reference_606": {
+    "base": {
+      "auc": 0.9529,
+      "acc": 0.8977,
+      "mcc": 0.7958
+    },
+    "pu": {
+      "auc": 0.8588,
+      "acc": 0.797,
+      "mcc": 0.6121
+    },
+    "pu_mmd": {
+      "auc": 0.8665,
+      "acc": 0.8135,
+      "mcc": 0.645
+    }
+  },
+  "arms": {
+    "base": {
+      "oof": {
+        "n": 2416,
+        "auc": 0.9555135328494364,
+        "acc": 0.8903145695364238,
+        "mcc": 0.7806358259983242,
+        "sens": 0.8882450331125827,
+        "spec": 0.8923841059602649
+      },
+      "oof_best_f1_thr": 0.6555477976799011,
+      "folds": [
+        {
+          "val_auc": 0.9559285567925687,
+          "best_epoch": 5,
+          "fold": 0,
+          "n_train_pos": 1198,
+          "n_unlab": 2659,
+          "weights_sha256": "c5bcb6691900302a33e229f92ec5996a64dcd94560f1fdb37ed7d97dd4b1496e"
+        },
+        {
+          "val_auc": 0.9610438599499331,
+          "best_epoch": 3,
+          "fold": 1,
+          "n_train_pos": 1198,
+          "n_unlab": 2660,
+          "weights_sha256": "cf9487b69c9457c78cdea3aa67ed9733dab71d35412381675461e6d7742c505f"
+        },
+        {
+          "val_auc": 0.9554667672679882,
+          "best_epoch": 4,
+          "fold": 2,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "533bb925a3c08c566cd2e6b4a7ed5d28a9b265b905fd2b5ff88b20dd6e9e91ce"
+        },
+        {
+          "val_auc": 0.9581275720164609,
+          "best_epoch": 5,
+          "fold": 3,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "d5f2c157a03fb895247b01a87a63e19d04604539eeb13daca70d61a310fb9f31"
+        },
+        {
+          "val_auc": 0.9580089846027228,
+          "best_epoch": 3,
+          "fold": 4,
+          "n_train_pos": 1199,
+          "n_unlab": 2660,
+          "weights_sha256": "617949fd04240ed4326629b943d8942ef7ab89d8bedccb3692b8487c964c0e65"
+        }
+      ],
+      "aopp_test": {
+        "n": 606,
+        "auc": 0.9530111426984283,
+        "acc": 0.8844884488448845,
+        "mcc": 0.7722814035880521,
+        "sens": 0.8382838283828383,
+        "spec": 0.9306930693069307
+      },
+      "aopp_test_at_oof_thr": {
+        "n": 606,
+        "auc": 0.9530111426984283,
+        "acc": 0.8960396039603961,
+        "mcc": 0.8026441628216503,
+        "sens": 0.8151815181518152,
+        "spec": 0.976897689768977
+      },
+      "gsh_gssg": {
+        "GSH": 0.9619005918502808,
+        "GSSG": 0.9637210965156555,
+        "direction_ok": false
+      },
+      "walnut": {
+        "n": 1693,
+        "known_actives": 47,
+        "known_median_percentile": 0.6270685579196218
+      },
+      "conformal": {
+        "alpha": 0.1,
+        "declared_walnut": 1148
+      }
+    },
+    "pu": {
+      "oof": {
+        "n": 2416,
+        "auc": 0.8479576005438358,
+        "acc": 0.7769039735099338,
+        "mcc": 0.5726079927904822,
+        "sens": 0.6498344370860927,
+        "spec": 0.9039735099337748
+      },
+      "oof_best_f1_thr": 0.30429938435554504,
+      "folds": [
+        {
+          "val_auc": 0.8553377501536781,
+          "best_epoch": 4,
+          "fold": 0,
+          "n_train_pos": 1198,
+          "n_unlab": 2659,
+          "weights_sha256": "0c13dacc9eb108fec03fe8336b20e3d2882c5a6c86ecd300f3e45d2e5f373b40"
+        },
+        {
+          "val_auc": 0.8701004766640377,
+          "best_epoch": 2,
+          "fold": 1,
+          "n_train_pos": 1198,
+          "n_unlab": 2660,
+          "weights_sha256": "4a18725b4007ae9ab7773f982ac2baaba6ce5e40829d3757ee43979fc8d06ead"
+        },
+        {
+          "val_auc": 0.8254166952465875,
+          "best_epoch": 3,
+          "fold": 2,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "7b3d8d8638cf9f6c490b803a976e760b8e17a857dc5c7f543a78502c07925b96"
+        },
+        {
+          "val_auc": 0.8409465020576132,
+          "best_epoch": 2,
+          "fold": 3,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "ec045e3e11513c37103d553cd4fe9f2106a34e61c13f0c683e4b563fac06867f"
+        },
+        {
+          "val_auc": 0.8472617537121498,
+          "best_epoch": 3,
+          "fold": 4,
+          "n_train_pos": 1199,
+          "n_unlab": 2660,
+          "weights_sha256": "39ca4bceb1ca878017d66a60ab1aa383e3635e4a5178a2991a5e2629d91c1d60"
+        }
+      ],
+      "aopp_test": {
+        "n": 606,
+        "auc": 0.8478144844187387,
+        "acc": 0.7838283828382838,
+        "mcc": 0.5869247572758427,
+        "sens": 0.6567656765676567,
+        "spec": 0.9108910891089109
+      },
+      "aopp_test_at_oof_thr": {
+        "n": 606,
+        "auc": 0.8478144844187387,
+        "acc": 0.7524752475247525,
+        "mcc": 0.5081598408335175,
+        "sens": 0.8085808580858086,
+        "spec": 0.6963696369636964
+      },
+      "gsh_gssg": {
+        "GSH": 0.3727114498615265,
+        "GSSG": 0.09662257134914398,
+        "direction_ok": true
+      },
+      "walnut": {
+        "n": 1693,
+        "known_actives": 47,
+        "known_median_percentile": 0.7109929078014184
+      },
+      "conformal": {
+        "alpha": 0.1,
+        "declared_walnut": 349
+      }
+    },
+    "pu_mmd": {
+      "oof": {
+        "n": 2416,
+        "auc": 0.869659636638744,
+        "acc": 0.7922185430463576,
+        "mcc": 0.5947516325944937,
+        "sens": 0.6995033112582781,
+        "spec": 0.8849337748344371
+      },
+      "oof_best_f1_thr": 0.3290129005908966,
+      "folds": [
+        {
+          "val_auc": 0.8779284201898777,
+          "best_epoch": 5,
+          "fold": 0,
+          "n_train_pos": 1198,
+          "n_unlab": 2659,
+          "weights_sha256": "fa160cf43185df3d3ae859a84330c1f707720083504b773eaf32e77849429c92"
+        },
+        {
+          "val_auc": 0.8794965879085079,
+          "best_epoch": 3,
+          "fold": 1,
+          "n_train_pos": 1198,
+          "n_unlab": 2660,
+          "weights_sha256": "366454505980c92ad80067ce62121e5864709431856a3c14b1fb490b879196e0"
+        },
+        {
+          "val_auc": 0.8475375540160505,
+          "best_epoch": 2,
+          "fold": 2,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "25c8837e76f41d176082dae4781eefc700beda58db8757c08677f55814b15644"
+        },
+        {
+          "val_auc": 0.8717764060356652,
+          "best_epoch": 4,
+          "fold": 3,
+          "n_train_pos": 1198,
+          "n_unlab": 2661,
+          "weights_sha256": "b6f51af7149563a75a586e6ad2ede514dfa9f0ee277477a6b555b978f42f28a0"
+        },
+        {
+          "val_auc": 0.8694489215047495,
+          "best_epoch": 4,
+          "fold": 4,
+          "n_train_pos": 1199,
+          "n_unlab": 2660,
+          "weights_sha256": "5a961afaca4cabe6d5744f0a73ba61b292829e56beddd5cb9e8a1cc9b7a7871f"
+        }
+      ],
+      "aopp_test": {
+        "n": 606,
+        "auc": 0.8800662244442268,
+        "acc": 0.8234323432343235,
+        "mcc": 0.6613173363127814,
+        "sens": 0.7194719471947195,
+        "spec": 0.9273927392739274
+      },
+      "aopp_test_at_oof_thr": {
+        "n": 606,
+        "auc": 0.8800662244442268,
+        "acc": 0.7904290429042904,
+        "mcc": 0.5843339867857035,
+        "sens": 0.8448844884488449,
+        "spec": 0.735973597359736
+      },
+      "gsh_gssg": {
+        "GSH": 0.4699081480503082,
+        "GSSG": 0.08465419709682465,
+        "direction_ok": true
+      },
+      "walnut": {
+        "n": 1693,
+        "known_actives": 47,
+        "known_median_percentile": 0.741725768321513
+      },
+      "conformal": {
+        "alpha": 0.1,
+        "declared_walnut": 369
+      }
+    }
+  },
+  "runtime_sec": 2804.128010749817
+}

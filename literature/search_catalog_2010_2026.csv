@@ -1,0 +1,233 @@
+﻿year,journal,title,doi,endpoints,cited,is_known,pep_signal
+2026,Ultrason Sonochem,Ultrasound-assisted enzymatic modification: An approach to enhance the quality and functionality of camel milk hydrolysates.,10.1016/j.ultsonch.2025.107698,ABTS,4,False,False
+2026,Food Chem X,"Comparison of &lt;i&gt;in vitro&lt;/i&gt; antioxidant activities of kefir, yogurt, and cheese produced from goat milk.",10.1016/j.fochx.2025.103394,FRAP,4,False,False
+2026,Nanoscale Adv,Nanotechnology-based targeted delivery strategies for the treatment of Alzheimer's disease.,10.1039/d5na00993f,超氧阴离子,2,False,False
+2026,Foods,Microbial Fermentation as a Tool to Improve the Antioxidant and Functional Value of Milk Products.,10.3390/foods15061024,"FRAP,羟自由基,超氧阴离子",1,False,False
+2026,Molecules,"Comprehensive Insights into Plant-Derived Bioactive Peptides: Sources, Technological Strategies, and Health Implications.",10.3390/molecules31162866,"羟自由基,超氧阴离子",1,False,False
+2026,Bioact Mater,Advances and perspectives of functional nanomaterials in scavenging reactive oxygen species for acute kidney injury.,10.1016/j.bioactmat.2026.05.018,"羟自由基,超氧阴离子",1,False,False
+2026,Food Chem X,"Unveiling novel antioxidant peptides from silver carp (&lt;i&gt;Hypophthalmichthys molitrix&lt;/i&gt;) bone collagen and underlying multi-dimensional mechanism by integrating &lt;i&gt;in silico&lt;/i&gt;, &lt;i&gt;in vitro&lt;/i&gt;, and &lt;i&gt;in cellulo&lt;/i&gt; approaches.",10.1016/j.fochx.2026.104070,超氧阴离子,1,False,True
+2026,Int J Food Sci,High-Value Transformation of Rice-Derived Bioactive Peptides for Multiscenario Applications: From AI-Aided Design to Molecular Modification.,10.1155/ijfo/5561598,超氧阴离子,1,False,False
+2026,Curr Res Food Sci,"Covalent conjugation of EGCG with soy peptide fractions differing in hydrophobicity: Structural properties, antioxidant activity, and gastrointestinal digestion.",10.1016/j.crfs.2026.101629,FRAP,0,False,False
+2026,Antioxidants (Basel),A Novel Antioxidant Peptide Nacrein-LP20 Derived from the Matrix Protein of Hepu Pearl (&lt;i&gt;Pinctada fucata&lt;/i&gt;) Protects Against UVB-Induced Skin Photoaging.,10.3390/antiox15111491,"FRAP,羟自由基",0,False,True
+2026,Antioxidants (Basel),"Keap1-Binding Peptides from &lt;i&gt;Ganoderma lucidum&lt;/i&gt; Spores by Enzymatic Hydrolysis, &lt;i&gt;In Silico&lt;/i&gt; Screening and Mechanism Based on Quantum Chemical Calculation.",10.3390/antiox15111381,FRAP,0,False,False
+2026,Int J Mol Sci,"Nanoencapsulation of Essential Oils for Food Preservation and Agricultural Applications: A Systematic Review of Biological Efficacy, Safety, and Technological Challenges.",10.3390/ijms27209154,FRAP,0,False,False
+2026,BioTech (Basel),Plant Proteins and Bioactive Peptides: Distinguishing Nutritional Quality from Sequence-Dependent Bioactivity.,10.3390/biotech15040089,"FRAP,羟自由基",0,False,True
+2026,Foods,"Effects of Konjac Glucomannan and Inulin on the Gel Properties, Swallowing Characteristics, and In Vitro Digestion of Heat-Induced Silver Carp-Sea Cucumber Composite Gels for Dysphagia.",10.3390/foods15193471,FRAP,0,False,False
+2026,Foods,Bioinformatic Identification and Experimental Validation of Novel Antioxidant Peptides Derived from Salmon Collagen.,10.3390/foods15162882,FRAP,0,False,True
+2026,Int J Mol Sci,"Bioactive Peptide Fractions from Mung Bean Protein Hydrolysate: Antioxidant Activity, Anti-Inflammatory Effects, and Immunomodulatory Responses in RAW 264.7 Macrophages.",10.3390/ijms27156882,FRAP,0,False,False
+2026,Antioxidants (Basel),"Antioxidant Protein Hydrolysates and Peptides from Catfish: Enzymatic Production, In Vitro Bioactivity, and Translational Gaps for Functional Foods.",10.3390/antiox15050631,FRAP,0,False,False
+2026,Antioxidants (Basel),"Two New Antioxidant Peptides from Ultrasound-Assisted Enzymatic Hydrolysates of Astragalus Seeds: Screening, Identification, Structural Analysis, and Antioxidant Activity Study.",10.3390/antiox15111481,羟自由基,0,False,True
+2026,Antioxidants (Basel),Preparation of Antioxidant Peptides from Hippocampus Abdominalis via High Hydrostatic Pressure-Assisted Enzymolysis: Evaluation of Their Protective Effects Against Male Reproductive Dysfunction in Mice.,10.3390/antiox15101338,羟自由基,0,True,False
+2026,Molecules,"Mollusk-Derived Peptides at the Food-Pharma Interface: Bioactivities, Preclinical Evidence, and Development Prospects.",10.3390/molecules31183186,羟自由基,0,False,False
+2026,Foods,Preparation and Identification of Antioxidant Peptides in Quinoa.,10.3390/foods15173124,羟自由基,0,False,True
+2026,Front Nutr,Exploring bioactive peptides from Andean grains and their potential applications: a review.,10.3389/fnut.2026.1875238,羟自由基,0,False,False
+2026,Food Sci Nutr,"Characterization, Identification, and Antioxidant Mechanism of Antioxidant Peptides From &lt;i&gt;Schisandra chinensis&lt;/i&gt; Based on Peptidome and Molecular Docking/Dynamics.",10.1002/fsn3.72028,羟自由基,0,False,True
+2026,Foods,Comprehensive Extraction of Shrimp Head Lipids and Peptides from &lt;i&gt;Litopenaeus vannamei&lt;/i&gt;: Evaluation of Neuroprotective Potential and Constituent Analysis.,10.3390/foods15111999,羟自由基,0,False,False
+2026,Foods,Isolationof PASN from Argentine Squid Carcass By-Products Enhances Proliferation and Repair of hACs and PC12 In Vitro via Antioxidant Activity.,10.3390/foods15111844,羟自由基,0,False,True
+2026,Int J Mol Sci,"Artificial Neural Network-Guided Discovery of Antioxidant Peptides from Peony (&lt;i&gt;Paeonia ostii&lt;/i&gt;) Seed Meal: Peptidomics, Molecular Mechanism, and Cellular Validation.",10.3390/ijms27052364,羟自由基,0,False,False
+2025,Food Prod Process Nutr,"How to assess antioxidant activity? Advances, limitations, and applications of in vitro, in vivo, and ex vivo approaches.",10.1186/s43014-025-00326-z,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",49,False,False
+2025,Food Sci Nutr,"Fish By-Products Utilization in Food and Health: Extraction Technologies, Bioactive, and Sustainability Challenges.",10.1002/fsn3.71184,"ABTS,DPPH,超氧阴离子",14,False,False
+2025,Foods,Antioxidant Peptides from Tiger Nut (Cyperus esculentus L.): Chemical Analysis and Cytoprotective Functions on HepG2 and Caco-2 Cells.,10.3390/foods14030349,FRAP,14,False,False
+2025,Curr Res Food Sci,Antioxidant packaging films: application for sustainable food protection.,10.1016/j.crfs.2025.101222,FRAP,11,False,False
+2025,Food Chem X,"Buffalo milk: nutritional composition, bioactive properties, and advances in processing technologies-a comprehensive review.",10.1016/j.fochx.2025.102647,FRAP,11,False,False
+2025,Mar Drugs,Functional and Bioactive Benefits of Selected Microalgal Hydrolysates Assessed In Silico and In Vitro.,10.3390/md23020053,"ABTS,DPPH",7,False,False
+2025,Antioxidants (Basel),Carp-Derived Antioxidant Peptides and Hydrolysates: Biological Effects and Potential Applications in Health and Food.,10.3390/antiox14091095,FRAP,7,False,False
+2025,Food Chem X,Recent advances in bioactive peptides from fermented plant-based foods and their bioactivities.,10.1016/j.fochx.2025.103291,"ABTS,超氧阴离子",6,False,False
+2025,Antibiotics (Basel),The Role of Amphibian AMPs Against Oxidative Stress and Related Diseases.,10.3390/antibiotics14020126,"ABTS,羟自由基,超氧阴离子",6,False,False
+2025,Antioxidants (Basel),"Microalgae-Derived Peptides Targeting Lifestyle-Related Diseases: Discovery, Mechanisms, Structure-Activity Relationships, and Structural Modifications.",10.3390/antiox14101170,"ABTS,FRAP,羟自由基,超氧阴离子",5,False,False
+2025,Foods,Step Enzymatic Hydrolysis and &lt;i&gt;In Silico&lt;/i&gt; Screening-Assisted Preparation of Bioactive Peptides from Abalone.,10.3390/foods14071209,ABTS,5,False,False
+2025,Mar Drugs,"A Comprehensive Review on the Valorization of Bioactives from Marine Animal By-Products for Health-Promoting, Biofunctional Cosmetics.",10.3390/md23080299,超氧阴离子,5,False,False
+2025,Antioxidants (Basel),A Novel Hybrid Peptide VLP-Aβ Exhibits Antioxidant Activity In Vitro and In Vivo via KEAP1-NRF2-ARE Signaling Pathway.,10.3390/antiox14050583,超氧阴离子,5,False,True
+2025,Foods,"Donkey-Hide Gelatin Peptide-Iron Complexes: Structural Characterization, Enhanced Iron Solubility Under Simulated Digestion, and Dual Iron Chelation-Antioxidant Functions.",10.3390/foods14122117,"ABTS,羟自由基",4,False,True
+2025,Food Sci Nutr,Peptides From Animal and Fishery Byproducts: Uplifting the Functionality of Fifth Quarter.,10.1002/fsn3.70140,FRAP,4,False,False
+2025,Anim Nutr,Unlocking the potential: Exploring the application of bioactive peptides in aquaculture.,10.1016/j.aninu.2025.03.017,FRAP,3,False,False
+2025,Sci Rep,"Therapeutic potential of red bean (phaseolus vulgaris) peptides: anticancer, antihypertension, and antioxidant activities.",10.1038/s41598-025-22843-0,FRAP,2,True,False
+2025,Sci Rep,Boosting the antioxidant power of Palmaria palmata using hydrogen peroxide.,10.1038/s41598-025-03785-z,FRAP,2,False,False
+2025,Food Chem X,Antihypertensive and antioxidant peptide identification and storage stability assessment of novel probiotic fermented sheep milk: A comparative study with bovine milk.,10.1016/j.fochx.2025.103364,"羟自由基,超氧阴离子",2,False,True
+2025,Molecules,Peptides from General By-Products: Unveiling Their Potential Biological Activities in Human Health.,10.3390/molecules30244821,"FRAP,羟自由基",1,False,False
+2025,Food Chem X,Bioaccessibility and antioxidant activity of edible-insect protein digests from &lt;i&gt;Tenebrio molitor&lt;/i&gt; and &lt;i&gt;Zophobas atratus&lt;/i&gt; in an &lt;i&gt;in vitro&lt;/i&gt; digestion model.,10.1016/j.fochx.2025.103251,FRAP,1,False,False
+2025,Food Chem X,Proteomic-based prediction of functional bioactive peptides in proteins extracted from &lt;i&gt;Torreya grandis&lt;/i&gt; using choline chloride-based deep eutectic solvents.,10.1016/j.fochx.2025.102691,FRAP,1,False,False
+2025,Molecules,Effect of Synthetic Peptides Identified in the Bullfrog Skin on Inflammation and Oxidative Stress Control: An In Vitro Analysis.,10.3390/molecules30102223,FRAP,1,False,False
+2025,Foods,Reduction and Control Technology of Harmful Dicarbonyl Compounds in Flounder (&lt;i&gt;Pleuronectiformes&lt;/i&gt;) Seafood Condiment Preparation.,10.3390/foods14101717,FRAP,1,False,False
+2025,Foods,"Isolation, Characterization, and Antioxidant Activity of Peptides Derived from &lt;i&gt;Bangia fuscopurpurea&lt;/i&gt;.",10.3390/foods14244220,"羟自由基,超氧阴离子",1,False,True
+2025,Front Nutr,"Purification, identification, and &lt;i&gt;in silico&lt;/i&gt; screening of a multifunctional octapeptide from &lt;i&gt;semen armeniacae&lt;/i&gt; glutelin-2 hydrolysates: restraining mechanisms to Keap1 and ACE, stability, and ferrous-transport efficiency.",10.3389/fnut.2025.1571161,羟自由基,1,True,True
+2025,Front Pharmacol,"Microalgal bioactives as emerging nutritional regulators of apoptosis and neuroplasticity: targeting metabolic dysfunction in aging, neurodegenerative diseases, and cancer.",10.3389/fphar.2025.1643426,超氧阴离子,1,False,False
+2025,Antioxidants (Basel),"Extraction, Purification and Identification of Bovine Lung Peptides and Its Antioxidant Effects on H&lt;sub&gt;2&lt;/sub&gt;O&lt;sub&gt;2&lt;/sub&gt;-Induced HepG2 Cells and Mice with Alcoholic Liver Injury.",10.3390/antiox14111314,羟自由基,0,False,True
+2025,Ultrason Sonochem,"Influence of in situ 20 ± 2/28 ± 2 kHz dual-frequency ultrasonication on enzymolysis kinetics, thermodynamics and antioxidant activity of housefly (Musca Domestica) larvae protein hydrolysate.",10.1016/j.ultsonch.2025.107599,羟自由基,0,False,False
+2024,Int J Mol Sci,Exploring the Potential of Bioactive Peptides: From Natural Sources to Therapeutics.,10.3390/ijms25031391,"ABTS,DPPH",92,False,False
+2024,Antioxidants (Basel),"Advances in Research on the Activity Evaluation, Mechanism and Structure-Activity Relationships of Natural Antioxidant Peptides.",10.3390/antiox13040479,"ABTS,DPPH,FRAP,超氧阴离子",90,False,False
+2024,Antioxidants (Basel),Antioxidant Function and Application of Plant-Derived Peptides.,10.3390/antiox13101203,"ABTS,DPPH,羟自由基,超氧阴离子",41,False,False
+2024,J Agric Food Chem,Antioxidant and Angiotensin-Converting Enzyme Inhibitory Activity of Faba Bean-Derived Peptides After In Vitro Gastrointestinal Digestion: Insight into Their Mechanism of Action.,10.1021/acs.jafc.4c00829,"ABTS,DPPH,超氧阴离子",28,False,False
+2024,Zool Res,"Cath-KP, a novel peptide derived from frog skin, prevents oxidative stress damage in a Parkinson's disease model.",10.24272/j.issn.2095-8137.2023.101,FRAP,26,False,True
+2024,Foods,From Waste to Value: Fish Protein Hydrolysates as a Technological and Functional Ingredient in Human Nutrition.,10.3390/foods13193120,"ABTS,DPPH",22,False,False
+2024,Food Sci Anim Resour,"Exploring the Utilization of Bovine Blood as a Source of Antioxidant Peptide: Production, Concentration, Identification, and &lt;i&gt;In Silico&lt;/i&gt; Gastrointestinal Digestion.",10.5851/kosfa.2024.e45,"ABTS,FRAP,超氧阴离子",20,False,True
+2024,Foods,"Preparation, Biological Activities, and Potential Applications of Hen Egg-Derived Peptides: A Review.",10.3390/foods13060885,"ABTS,DPPH,FRAP",19,False,False
+2024,Pharmaceuticals (Basel),Comprehensive Review of the Latest Investigations of the Health-Enhancing Effects of Selected Properties of Arthrospira and Spirulina Microalgae on Skin.,10.3390/ph17101321,"ABTS,DPPH,超氧阴离子",15,False,False
+2024,J Agric Food Chem,Novel Antioxidant Peptides from Fermented Whey Protein by &lt;i&gt;Lactobacillus rhamnosus&lt;/i&gt; B2-1: Separation and Identification by &lt;i&gt;in Vitro&lt;/i&gt; and &lt;i&gt;in Silico&lt;/i&gt; Approaches.,10.1021/acs.jafc.4c07531,"ABTS,DPPH,羟自由基,超氧阴离子",14,False,True
+2024,Food Sci Nutr,Separation and purification of antioxidant peptides from &lt;i&gt;Idesia polycarpa&lt;/i&gt; Maxim. cake meal and study of conformational relationship between them.,10.1002/fsn3.4325,"ABTS,DPPH,羟自由基,超氧阴离子",12,False,True
+2024,Mar Drugs,"Protein Hydrolysis as a Way to Valorise Squid-Processing Byproducts: Obtaining and Identification of ACE, DPP-IV and PEP Inhibitory Peptides.",10.3390/md22040156,"ABTS,FRAP",12,False,True
+2024,Metabolites,"Research Progress on Antioxidant Peptides from Fish By-Products: Purification, Identification, and Structure-Activity Relationship.",10.3390/metabo14100561,"ABTS,DPPH,羟自由基,超氧阴离子",11,False,True
+2024,J Agric Food Chem,Identification of the Bioavailable Peptidome of Chia Protein Hydrolysate and the In Silico Evaluation of Its Antioxidant and ACE Inhibitory Potential.,10.1021/acs.jafc.3c05331,DPPH,10,False,True
+2024,PLoS One,Antimicrobial and antioxidant activities of peptide derived from turmeric plant (Curcuma longa L).,10.1371/journal.pone.0314482,FRAP,10,True,False
+2024,Int J Mol Sci,An Integrated Comprehensive Peptidomics and In Silico Analysis of Bioactive Peptide-Rich Milk Fermented by Three Autochthonous Cocci Strains.,10.3390/ijms25042431,超氧阴离子,10,False,False
+2024,Int J Mol Sci,Functional Peptides from Yak Milk Casein: Biological Activities and Structural Characteristics.,10.3390/ijms25169072,"DPPH,羟自由基,超氧阴离子",9,False,False
+2024,Metabolites,Identification and Free Radical Scavenging Activity of Oligopeptides from Mixed-Distillate Fermented Baijiu Grains and Soy Sauce Residue.,10.3390/metabo14060298,"ABTS,DPPH,羟自由基,超氧阴离子",9,False,True
+2024,Heliyon,Characterization and molecular docking of tetrapeptides with cellular antioxidant and ACE inhibitory properties from cricket (Acheta domesticus) protein hydrolysate.,10.1016/j.heliyon.2024.e35156,FRAP,9,False,True
+2024,Antioxidants (Basel),Identification and Functional Validation of Two Novel Antioxidant Peptides in Saffron.,10.3390/antiox13030378,"ABTS,DPPH,FRAP",8,False,True
+2024,Sci Rep,Antioxidant activities of Saudi honey samples related to their content of short peptides.,10.1038/s41598-024-74824-4,FRAP,7,False,False
+2024,Nutrients,Bioactive Peptides from Meretrix lusoria Enzymatic Hydrolysate as a Potential Treatment for Obesity in db/db Mice.,10.3390/nu16121913,"ABTS,羟自由基,超氧阴离子",6,False,False
+2024,Antioxidants (Basel),Synergistic Antioxidant and Anti-Inflammatory Effects of Phenolic Acid-Conjugated Glutamine-Histidine-Glycine-Valine (QHGV) Peptides Derived from Oysters (Crassostrea talienwhanensis).,10.3390/antiox13040447,ABTS,6,False,False
+2024,Foods,Reclaiming Agriceuticals from Sweetpotato (Ipomoea batatas [L.] Lam.) By-Products.,10.3390/foods13081180,"ABTS,FRAP",5,False,False
+2024,Foods,Unlocking the Therapeutic Potential of a Manila Clam-Derived Antioxidant Peptide: Insights into Mechanisms of Action and Cytoprotective Effects against Oxidative Stress.,10.3390/foods13081160,"羟自由基,超氧阴离子",5,False,False
+2024,Foods,Comprehensive Review of Biological Functions and Therapeutic Potential of Perilla Seed Meal Proteins and Peptides.,10.3390/foods14010047,"ABTS,羟自由基,超氧阴离子",4,False,False
+2024,PLoS One,A novel peptide derived from Zingiber cassumunar rhizomes exhibits anticancer activity against the colon adenocarcinoma cells (Caco-2) via the induction of intrinsic apoptosis signaling.,10.1371/journal.pone.0304701,"ABTS,FRAP",4,False,True
+2024,Curr Res Food Sci,Exploring the nutritional and biological properties of green coffee extracts: A comparative study of aqueous and enzymatic extraction processes.,10.1016/j.crfs.2024.100890,"ABTS,FRAP",3,False,False
+2024,Mar Drugs,Potential of Marine Bacterial Metalloprotease A69 in the Preparation of Peanut Peptides with Angiotensin-Converting Enzyme (ACE)-Inhibitory and Antioxidant Properties.,10.3390/md22070305,羟自由基,3,False,False
+2024,Foods,Potential Application of Egg White Peptides for Antioxidant Properties: Perspectives from Batch Stability and Network Pharmacology.,10.3390/foods13193148,FRAP,2,False,False
+2024,Vet Sci,Stability of Fly Maggot Peptides and Its Alleviating Effect on Lipopolysaccharide Combined with Hemocoagulase Oxidative Stress in Arbor Acres Chicks.,10.3390/vetsci11100470,FRAP,2,False,False
+2024,Front Chem,Determination of synbiotic mango fruit yogurt and its bioactive peptides for biofunctional properties.,10.3389/fchem.2024.1470704,"FRAP,羟自由基",1,False,False
+2024,Nutrients,Cytoprotective Effects of Antioxidant Peptides from Red Californian Worm (Eisenia foetida) Hydrolysate on Differentiated Caco-2 Cells.,10.3390/nu16213654,FRAP,1,False,False
+2023,Mar Drugs,"Eighteen Novel Bioactive Peptides from Monkfish (Lophius litulon) Swim Bladders: Production, Identification, Antioxidant Activity, and Stability.",10.3390/md21030169,FRAP,72,True,True
+2023,Foods,"Protein Hydrolysates from Fishery Processing By-Products: Production, Characteristics, Food Applications, and Challenges.",10.3390/foods12244470,"ABTS,DPPH",50,False,False
+2023,Bioengineering (Basel),Emerging Applications of Chlorella sp. and Spirulina (Arthrospira) sp.,10.3390/bioengineering10080955,超氧阴离子,43,False,False
+2023,Foods,"Yak Milk: Nutritional Value, Functional Activity, and Current Applications.",10.3390/foods12112090,"ABTS,DPPH,羟自由基,超氧阴离子",39,False,False
+2023,Molecules,"Recent Advances in In Vitro and In Vivo Studies of Antioxidant, ACE-Inhibitory and Anti-Inflammatory Peptides from Legume Protein Hydrolysates.",10.3390/molecules28062423,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",37,False,False
+2023,Molecules,"Purification, Identification and Evaluation of Antioxidant Peptides from Pea Protein Hydrolysates.",10.3390/molecules28072952,"ABTS,DPPH,羟自由基,超氧阴离子",30,True,True
+2023,Int J Mol Sci,Bioactive and Sensory Di- and Tripeptides Generated during Dry-Curing of Pork Meat.,10.3390/ijms24021574,"DPPH,FRAP",23,False,False
+2023,J Agric Food Chem,Production of Food-Derived Bioactive Peptides with Potential Application in the Management of Diabetes and Obesity: A Review.,10.1021/acs.jafc.2c08835,"DPPH,超氧阴离子",21,False,False
+2023,Int J Mol Sci,Research Progress on the Preparation and Function of Antioxidant Peptides from Walnuts.,10.3390/ijms241914853,"ABTS,DPPH,羟自由基,超氧阴离子",20,False,False
+2023,Molecules,Nature-Inspired Bioactive Compounds: A Promising Approach for Ferroptosis-Linked Human Diseases?,10.3390/molecules28062636,FRAP,18,False,False
+2023,Biology (Basel),"Peptidomics Profile, Bioactive Peptides Identification and Biological Activities of Six Different Cheese Varieties.",10.3390/biology12010078,ABTS,17,False,True
+2023,Front Pharmacol,Research progress on the chemical components and biological activities of sea cucumber polypeptides.,10.3389/fphar.2023.1290175,"DPPH,超氧阴离子",15,False,False
+2023,Antioxidants (Basel),Protective Effect of Peptides from Pinctada Martensii Meat on the H<sub>2</sub>O<sub>2</sub>-Induced Oxidative Injured HepG2 Cells.,10.3390/antiox12020535,"ABTS,DPPH,超氧阴离子",15,False,False
+2023,Food Chem X,Abalone visceral peptides containing Cys and Tyr exhibit strong in vitro antioxidant activity and cytoprotective effects against oxidative damage.,10.1016/j.fochx.2023.100582,"ABTS,DPPH,超氧阴离子",14,False,False
+2023,Foods,Egg Yolk as a New Source of Peptides with Antioxidant and Antimicrobial Properties.,10.3390/foods12183394,FRAP,14,False,False
+2023,Front Med (Lausanne),The recent progress of peptide regulators for the Wnt/β-catenin signaling pathway.,10.3389/fmed.2023.1164656,DPPH,12,False,False
+2023,Int J Mol Sci,Computer-Aided Virtual Screening and In Vitro Validation of Biomimetic Tyrosinase Inhibitory Peptides from Abalone Peptidome.,10.3390/ijms24043154,"羟自由基,超氧阴离子",11,False,False
+2023,Food Chem X,Antioxidant characteristics of hydrolysate from low-value sea cucumber: In vitro and in vivo activities of Caenorhabditis elegans.,10.1016/j.fochx.2023.100836,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",10,False,False
+2023,Foods,"Preparation, Characterization, and Antioxidant Properties of Selenium-Enriched Tea Peptides.",10.3390/foods12224105,"ABTS,DPPH,羟自由基,超氧阴离子",9,False,True
+2023,Foods,Tunicates as Sources of High-Quality Nutrients and Bioactive Compounds for Food/Feed and Pharmaceutical Applications: A Review.,10.3390/foods12193684,"ABTS,DPPH,超氧阴离子",9,False,False
+2023,Nutrients,Bioactive Ingredients from Dairy-Based Lactic Acid Bacterial Fermentations for Functional Food Production and Their Health Effects.,10.3390/nu15224754,"ABTS,DPPH,超氧阴离子",8,False,False
+2023,Molecules,Multiple Bioactivities of Peptides from Hydrolyzed Misgurnus anguillicaudatus.,10.3390/molecules28062589,"DPPH,羟自由基,超氧阴离子",8,False,False
+2023,Food Sci Nutr,Isolation and characterization of antioxidant peptides from oyster (Crassostrea rivularis) protein enzymatic hydrolysates.,10.1002/fsn3.3058,"DPPH,羟自由基,超氧阴离子",8,False,True
+2023,Antioxidants (Basel),Antioxidant Effect Assessment and Trans Epithelial Analysis of New Hempseed Protein Hydrolysates.,10.3390/antiox12051099,FRAP,8,False,False
+2023,Antioxidants (Basel),The Antioxidant Properties of Salvia verbenaca Extract Contribute to Its Intestinal Antiinflammatory Effects in Experimental Colitis in Rats.,10.3390/antiox12122071,"ABTS,FRAP",6,False,False
+2023,Int J Mol Sci,Comparison of the Bioactive Properties of Human and Bovine Hemoglobin Hydrolysates Obtained by Enzymatic Hydrolysis: Antimicrobial and Antioxidant Potential of the Active Peptide α137-141.,10.3390/ijms241713055,ABTS,6,False,False
+2023,Molecules,Structural Identification and Antioxidant Activity of Loach Protein Enzymatic Hydrolysates.,10.3390/molecules28114391,"ABTS,羟自由基,超氧阴离子",6,False,True
+2023,Foods,Whey Protein Hydrolysate Improved the Structure and Function of Myofibrillar Protein in Ground Pork during Repeated Freeze-Thaw Cycles.,10.3390/foods12163135,FRAP,6,False,False
+2023,Biology (Basel),Effect of Ripening and In Vitro Digestion on Bioactive Peptides Profile in Ras Cheese and Their Biological Activities.,10.3390/biology12070948,"ABTS,FRAP",5,False,False
+2023,Antioxidants (Basel),Integration of Untargeted Metabolomics and Object-Oriented Data-Processing Protocols to Characterize Acerola Powder Composition as Functional Food Ingredient.,10.3390/antiox12071341,ABTS,5,False,True
+2023,Foods,Influence of Pig Genetic Line and Salt Reduction on Peptide Production and Bioactivity of Dry-Cured Hams.,10.3390/foods12051022,超氧阴离子,5,False,False
+2022,Biomolecules,"Food Protein-Derived Antioxidant Peptides: Molecular Mechanism, Stability and Bioavailability.",10.3390/biom12111622,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",101,False,False
+2022,ACS Omega,Emerging ROS-Modulating Technologies for Augmentation of the Wound Healing Process.,10.1021/acsomega.2c02675,"ABTS,DPPH,羟自由基,超氧阴离子",100,False,False
+2022,Foods,"Nutritional Composition, Health Benefits, and Application Value of Edible Insects: A Review.",10.3390/foods11243961,"ABTS,DPPH,羟自由基,超氧阴离子",61,False,False
+2022,Front Nutr,Dietary-Nutraceutical Properties of Oat Protein and Peptides.,10.3389/fnut.2022.950400,"ABTS,DPPH,羟自由基,超氧阴离子",38,False,False
+2022,Foods,Identification of Antioxidant Peptides Derived from Tilapia (Oreochromis niloticus) Skin and Their Mechanism of Action by Molecular Docking.,10.3390/foods11172576,"ABTS,DPPH",31,False,True
+2022,Molecules,Purification and Identification of Novel Myeloperoxidase Inhibitory Antioxidant Peptides from Tuna (Thunnas albacares) Protein Hydrolysates.,10.3390/molecules27092681,"ABTS,DPPH",29,False,True
+2022,Antioxidants (Basel),Recent Progress in Antioxidant Active Substances from Marine Biota.,10.3390/antiox11030439,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",29,False,False
+2022,Foods,Development of Healthier and Functional Dry Fermented Sausages: Present and Future.,10.3390/foods11081128,FRAP,27,False,False
+2022,Nutrients,Potential Role of Bioactive Proteins and Peptides Derived from Legumes towards Metabolic Syndrome.,10.3390/nu14245271,"DPPH,羟自由基,超氧阴离子",26,False,False
+2022,Front Nutr,Preparation of antioxidant peptides from Moringa oleifera leaves and their protection against oxidative damage in HepG2 cells.,10.3389/fnut.2022.1062671,"ABTS,DPPH,羟自由基,超氧阴离子",26,False,False
+2022,Food Chem (Oxf),Recent findings on the cellular and molecular mechanisms of action of novel food-derived antihypertensive peptides.,10.1016/j.fochms.2022.100078,超氧阴离子,25,False,True
+2022,Heliyon,Investigating the cellular antioxidant and anti-inflammatory effects of the novel peptides in lingzhi mushrooms.,10.1016/j.heliyon.2022.e11067,"ABTS,DPPH",23,False,True
+2022,Molecules,Antioxidant Properties of Hemp Proteins: From Functional Food to Phytotherapy and Beyond.,10.3390/molecules27227924,FRAP,21,False,False
+2022,Int J Mol Sci,Anti-Obesity and Anti-Hyperglycemic Effects of Meretrix lusoria Protamex Hydrolysate in ob/ob Mice.,10.3390/ijms23074015,"ABTS,DPPH,超氧阴离子",19,False,False
+2022,Front Nutr,"Preparation, purification, and identification of novel antioxidant peptides derived from Gracilariopsis lemaneiformis protein hydrolysates.",10.3389/fnut.2022.971419,"ABTS,DPPH,FRAP,超氧阴离子",17,False,True
+2022,Molecules,Microwave-Assisted Extraction of Bioactive Compounds from Lentil Wastes: Antioxidant Activity Evaluation and Metabolomic Characterization.,10.3390/molecules27217471,"ABTS,DPPH",16,False,True
+2022,Antioxidants (Basel),Advances on the Antioxidant Peptides from Nuts: A Narrow Review.,10.3390/antiox11102020,FRAP,16,False,False
+2022,Antioxidants (Basel),Physiological and Clinical Aspects of Bioactive Peptides from Marine Animals.,10.3390/antiox11051021,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",15,False,False
+2022,Foods,Novel Antioxidant Peptides from Grateloupia livida Hydrolysates: Purification and Identification.,10.3390/foods11101498,"ABTS,DPPH",14,True,True
+2022,Ultrason Sonochem,Impact of different ultrasound-assisted processes for preparation of collagen hydrolysates from Asian bullfrog skin on characteristics and antioxidative properties.,10.1016/j.ultsonch.2022.106163,FRAP,14,False,False
+2022,Front Nutr,Antiaging function of Chinese pond turtle (Chinemys reevesii) peptide through activation of the Nrf2/Keap1 signaling pathway and its structure-activity relationship.,10.3389/fnut.2022.961922,"ABTS,DPPH,羟自由基,超氧阴离子",13,False,False
+2022,Front Nutr,Exploring the Antioxidant and Structural Properties of Black Bean Protein Hydrolysate and Its Peptide Fractions.,10.3389/fnut.2022.884537,"ABTS,DPPH",13,False,False
+2022,Food Sci Nutr,Extraction optimization and screening of antioxidant peptides from grass carp meat and synergistic-antagonistic effect.,10.1002/fsn3.2765,"ABTS,DPPH",13,False,False
+2022,Chem Sci,Polyoxometalate-peptide hybrid materials: from structure-property relationships to applications.,10.1039/d2sc05105b,ABTS,13,False,False
+2022,J Cell Mol Med,Neuroprotective effects on microglia and insights into the structure-activity relationship of an antioxidant peptide isolated from Pelophylax perezi.,10.1111/jcmm.17292,"ABTS,DPPH",12,False,True
+2022,Antioxidants (Basel),Antioxidant Potential of the Sweet Whey-Based Beverage Colada after the Digestive Process and Relationships with the Lipid and Protein Fractions.,10.3390/antiox11091827,FRAP,11,False,False
+2022,Oxid Med Cell Longev,Multiple Mechanistic Action of Brevinin-1FL Peptide against Oxidative Stress Effects in an Acute Inflammatory Model of Carrageenan-Induced Damage.,10.1155/2022/2615178,FRAP,11,False,False
+2022,Pharmaceuticals (Basel),Discovery of a Multifunctional Octapeptide from Lingzhi with Antioxidant and Tyrosinase Inhibitory Activity.,10.3390/ph15060684,FRAP,11,False,False
+2022,Pharm Biol,Response surface optimization of enzymatic hydrolysis and ROS scavenging activity of silk sericin hydrolysates.,10.1080/13880209.2022.2032208,FRAP,11,False,False
+2022,Front Nutr,Purification and Characterization of Novel Antioxidative Peptides From Duck Liver Protein Hydrolysate as Well as Their Cytoprotection Against Oxidative Stress in HepG2 Cells.,10.3389/fnut.2022.848289,"ABTS,DPPH,羟自由基,超氧阴离子",10,False,True
+2022,Antioxidants (Basel),Purification and Identification of Antioxidant Peptides from Rice Fermentation of Lactobacillus plantarum and Their Protective Effects on UVA-Induced Oxidative Stress in Skin.,10.3390/antiox11122333,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",9,False,True
+2022,Heliyon,Transepithelial transport and cellular mechanisms of food-derived antioxidant peptides.,10.1016/j.heliyon.2022.e10861,FRAP,8,False,False
+2022,Front Nutr,Application of enzymes in the preparation of wheat germ polypeptides and their biological activities.,10.3389/fnut.2022.943950,"ABTS,羟自由基,超氧阴离子",6,False,False
+2021,Biomolecules,"A Review on Health-Promoting, Biological, and Functional Aspects of Bioactive Peptides in Food Applications.",10.3390/biom11050631,"ABTS,DPPH,FRAP,超氧阴离子",102,False,False
+2021,Int J Mol Sci,Beneficial Effects of Soybean-Derived Bioactive Peptides.,10.3390/ijms22168570,"ABTS,DPPH,羟自由基,超氧阴离子",84,False,False
+2021,Curr Res Food Sci,Production and antioxidant capacity of bioactive peptides from plant biomass to counteract lipid oxidation.,10.1016/j.crfs.2021.05.006,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",34,False,False
+2021,Front Plant Sci,Lentil and Fava Bean With Contrasting Germination Kinetics: A Focus on Digestion of Proteins and Bioactivity of Resistant Peptides.,10.3389/fpls.2021.754287,ABTS,34,False,False
+2021,J Agric Food Chem,Antioxidant and Angiotensin I-Converting Enzyme (ACE) Inhibitory Peptides Obtained from Alcalase Protein Hydrolysate Fractions of Hemp (&lt;i&gt;Cannabis sativa&lt;/i&gt; L.) Bran.,10.1021/acs.jafc.1c01487,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",29,False,False
+2021,Molecules,Functional Characterization of Mung Bean Meal Protein-Derived Antioxidant Peptides.,10.3390/molecules26061515,FRAP,29,True,True
+2021,Oxid Med Cell Longev,Peptides Isolated from Yak Milk Residue Exert Antioxidant Effects through Nrf2 Signal Pathway.,10.1155/2021/9426314,FRAP,25,False,True
+2021,Front Nutr,"The Preparation, Antioxidant Activity Evaluation, and Iron-Deficient Anemic Improvement of Oat (Avena sativa L.) Peptides-Ferrous Chelate.",10.3389/fnut.2021.687133,"DPPH,羟自由基,超氧阴离子",20,False,False
+2021,Oxid Med Cell Longev,Bioactive Peptide F2d Isolated from Rice Residue Exerts Antioxidant Effects via Nrf2 Signaling Pathway.,10.1155/2021/2637577,FRAP,19,False,True
+2021,Mar Drugs,Antiaging Potential of Peptides from Underused Marine Bioresources.,10.3390/md19090513,FRAP,14,False,False
+2021,Antioxidants (Basel),Exploring Molecular Insights of Cereal Peptidic Antioxidants in Metabolic Syndrome Prevention.,10.3390/antiox10040518,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",12,False,False
+2021,PLoS One,Properties of peptides released from salmon and carp via simulated human-like gastrointestinal digestion described applying quantitative parameters.,10.1371/journal.pone.0255969,"羟自由基,超氧阴离子",10,False,False
+2021,J Insect Sci,Enzymatic Hydrolysis of Defatted Antheraea pernyi (Lepidoptera: Saturniidae) Pupa Protein by Combined Neutral Protease Yield Peptides With Antioxidant Activity.,10.1093/jisesa/ieab013,"DPPH,羟自由基",8,False,False
+2021,Rev Paul Pediatr,EFFECT OF PASTEURIZATION ON THE ANTIOXIDANT AND OXIDANT PROPERTIES OF HUMAN MILK.,10.1590/1984-0462/2021/39/2019165,FRAP,6,False,False
+2020,Oxid Med Cell Longev,Oxidative Stress in Amyotrophic Lateral Sclerosis: Pathophysiology and Opportunities for Pharmacological Intervention.,10.1155/2020/5021694,"羟自由基,超氧阴离子",163,False,False
+2020,Sci Rep,AnOxPePred: using deep learning for the prediction of antioxidative properties of peptides.,10.1038/s41598-020-78319-w,DPPH,124,False,False
+2020,Heliyon,Production and processing of antioxidant bioactive peptides: A driving force for the functional food market.,10.1016/j.heliyon.2020.e04765,FRAP,110,False,False
+2020,Antioxidants (Basel),Collagen Hydrolysates for Skin Protection: Oral Administration and Topical Formulation.,10.3390/antiox9020181,FRAP,100,False,False
+2020,Foods,Chicken Egg Proteins and Derived Peptides with Antioxidant Properties.,10.3390/foods9060735,FRAP,58,False,False
+2020,Molecules,Bioactive Peptides from Walnut Residue Protein.,10.3390/molecules25061285,"ABTS,DPPH,超氧阴离子",42,False,False
+2020,Nanomaterials (Basel),Applications of Electrospun Nanofibers with Antioxidant Properties: A Review.,10.3390/nano10010175,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",40,False,False
+2020,RSC Adv,Isolation of antioxidant peptides from yak casein hydrolysate.,10.1039/d0ra02644a,"DPPH,羟自由基,超氧阴离子",33,False,True
+2020,BMC Chem,"Purification, structural analysis, and stability of antioxidant peptides from purple wheat bran.",10.1186/s13065-020-00708-z,"ABTS,超氧阴离子",32,False,True
+2020,Front Pharmacol,"Juglans mandshurica Maxim.: A Review of Its Traditional Usages, Phytochemical Constituents, and Pharmacological Properties.",10.3389/fphar.2020.569800,"ABTS,DPPH,超氧阴离子",23,False,False
+2020,Antioxidants (Basel),"Reduction of Oxidative Stress through Activating the Nrf2 mediated HO-1 Antioxidant Efficacy Signaling Pathway by MS15, an Antimicrobial Peptide from Bacillus velezensis.",10.3390/antiox9100934,FRAP,23,False,False
+2020,Membranes (Basel),Bovine Hemoglobin Enzymatic Hydrolysis by a New Eco-Efficient Process-Part II: Production of Bioactive Peptides.,10.3390/membranes10100268,"ABTS,DPPH",20,False,False
+2020,RSC Adv,The antioxidant potential of peptides obtained from the spotted babylon snail (Babylonia areolata) in treating human colon adenocarcinoma (Caco-2) cells.,10.1039/d0ra03261a,"ABTS,DPPH,羟自由基",18,False,False
+2020,Foods,In Vitro Characterisation of the Antioxidative Properties of Whey Protein Hydrolysates Generated under pH- and Non pH-Controlled Conditions.,10.3390/foods9050582,"ABTS,DPPH,FRAP,超氧阴离子",16,False,False
+2020,Foods,Extraction and Characterization of Antioxidant Peptides from Fruit Residues.,10.3390/foods9081018,FRAP,16,False,True
+2020,Foods,Chemical and Cellular Antioxidant Activities of In Vitro Digesta of Tilapia Protein and Its Hydrolysates.,10.3390/foods9060833,FRAP,15,False,False
+2020,Poult Sci,The apoptotic and free radical-scavenging abilities of the protein hydrolysate obtained from chicken feather meal.,10.1016/j.psj.2019.10.050,"ABTS,DPPH,羟自由基",9,False,False
+2020,Molecules,Characteristics of Potential Protein Nutraceuticals of Plant Origin with Antioxidant Activity.,10.3390/molecules25071621,"DPPH,FRAP,超氧阴离子",7,False,False
+2020,Molecules,"Chicken Combs and Wattles as Sources of Bioactive Peptides: Optimization of Hydrolysis, Identification by LC-ESI-MS<sup>2</sup> and Bioactivity Assessment.",10.3390/molecules25071698,FRAP,6,False,True
+2020,RSC Adv,"Discovering active sites in peptide Ala-Val-Thr-Phe that counter 2,2-azobis(2-methylpropanimidamidine)dihydrochloride-induced oxidative stress in HepG2 cells.",10.1039/d0ra02292f,FRAP,2,False,False
+2019,Heliyon,Antioxidant properties and potential mechanisms of hydrolyzed proteins and peptides from cereals.,10.1016/j.heliyon.2019.e01538,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",137,False,False
+2019,J Exp Clin Cancer Res,CYT997(Lexibulin) induces apoptosis and autophagy through the activation of mutually reinforced ER stress and ROS in osteosarcoma.,10.1186/s13046-019-1047-9,超氧阴离子,92,False,False
+2019,Foods,How Fermentation Affects the Antioxidant Properties of Cereals and Legumes.,10.3390/foods8090362,FRAP,88,False,False
+2019,Mar Drugs,Barrel Jellyfish (Rhizostoma pulmo) as Source of Antioxidant Peptides.,10.3390/md17020134,ABTS,48,False,False
+2019,Nutrients,Improving Health-Promoting Effects of Food-Derived Bioactive Peptides through Rational Design and Oral Delivery Strategies.,10.3390/nu11102545,"ABTS,DPPH,羟自由基",47,False,False
+2019,Molecules,"Isolation of Novel ACE-Inhibitory and Antioxidant Peptides from Quinoa Bran Albumin Assisted with an In Silico Approach: Characterization, In Vivo Antihypertension, and Molecular Docking.",10.3390/molecules24244562,"ABTS,羟自由基",44,False,True
+2019,Mar Drugs,Preparation of Antioxidant Peptide by Microwave- Assisted Hydrolysis of Collagen and Its Protective Effect Against H<sub>2</sub>O<sub>2</sub>-Induced Damage of RAW264.7 Cells.,10.3390/md17110642,"DPPH,羟自由基,超氧阴离子",40,False,False
+2019,Molecules,Sequence Identification of Bioactive Peptides from Amaranth Seed Proteins (Amaranthus hypochondriacus spp.).,10.3390/molecules24173033,"ABTS,DPPH",35,False,True
+2019,Food Sci Nutr,Effect of storage time on antioxidant activity and inhibition on α-Amylase and α-Glucosidase of white tea.,10.1002/fsn3.899,FRAP,27,False,False
+2019,RSC Adv,Isolation and identification of an antioxidant collagen peptide from skipjack tuna (Katsuwonus pelamis) bone.,10.1039/c9ra04665h,"ABTS,DPPH,超氧阴离子",26,False,True
+2019,J Exp Med,Tumors with TSC mutations are sensitive to CDK7 inhibition through NRF2 and glutathione depletion.,10.1084/jem.20190251,超氧阴离子,21,False,False
+2019,Food Sci Anim Resour,"Isolation, Purification and Characterization of Antioxidative Bioactive Elastin Peptides from Poultry Skin.",10.5851/kosfa.2019.e90,"ABTS,DPPH,超氧阴离子",16,False,True
+2019,Molecules,Preparation and Identification of Antioxidative Peptides from Pacific Herring (Clupea pallasii) Protein.,10.3390/molecules24101946,"DPPH,羟自由基",14,False,True
+2019,Molecules,Purification and Identification of Antioxidant Peptides from Schizochytrium Limacinum Hydrolysates by Consecutive Chromatography and Electrospray Ionization-Mass Spectrometry.,10.3390/molecules24163004,"DPPH,羟自由基",10,False,True
+2018,J Food Drug Anal,Production of antioxidant and ACE-inhibitory peptides from Kluyveromyces marxianus protein hydrolysates: Purification and molecular docking.,10.1016/j.jfda.2017.07.008,"ABTS,DPPH",88,False,True
+2018,Molecules,Identification of Antioxidant Peptides in Enzymatic Hydrolysates of Carp (Cyprinus Carpio) Skin Gelatin.,10.3390/molecules24010097,FRAP,41,False,True
+2018,PLoS One,Purification and identification of two novel antioxidant peptides from perilla (Perilla frutescens L. Britton) seed protein hydrolysates.,10.1371/journal.pone.0200021,"ABTS,DPPH,羟自由基,超氧阴离子",38,False,True
+2018,Food Sci Nutr,"Antioxidant properties, ACE/renin inhibitory activities of pigeon pea hydrolysates and effects on systolic blood pressure of spontaneously hypertensive rats.",10.1002/fsn3.740,FRAP,38,False,False
+2018,Molecules,Separation and Characterization of Antioxidative and Angiotensin Converting Enzyme Inhibitory Peptide from Jellyfish Gonad Hydrolysate.,10.3390/molecules23010094,"DPPH,羟自由基,超氧阴离子",28,False,True
+2018,PeerJ,Optimization of antioxidative peptides from mackerel (Pneumatophorus japonicus) viscera.,10.7717/peerj.4373,"DPPH,羟自由基,超氧阴离子",9,False,False
+2018,Evid Based Complement Alternat Med,African Herbal Remedies with Antioxidant Activity: A Potential Resource Base for Wound Treatment.,10.1155/2018/4089541,FRAP,6,False,False
+2017,Mar Drugs,Marine Fish Proteins and Peptides for Cosmeceuticals: A Review.,10.3390/md15050143,"ABTS,DPPH,羟自由基,超氧阴离子",135,False,False
+2017,Nutrients,Antioxidant and Anti-Inflammatory Activities of Hydrolysates and Peptide Fractions Obtained by Enzymatic Hydrolysis of Selected Heat-Treated Edible Insects.,10.3390/nu9090970,"ABTS,DPPH",132,False,False
+2017,Mar Drugs,Enzyme-Assisted Discovery of Antioxidant Peptides from Edible Marine Invertebrates: A Review.,10.3390/md15020042,FRAP,74,False,False
+2017,Biomed Res Int,"Characterization, Preparation, and Purification of Marine Bioactive Peptides.",10.1155/2017/9746720,"羟自由基,超氧阴离子",61,False,True
+2017,Mar Drugs,Preparation of Antioxidant Peptides from Salmon Byproducts with Bacterial Extracellular Proteases.,10.3390/md15010004,"DPPH,羟自由基,超氧阴离子",27,False,False
+2017,Korean J Food Sci Anim Resour,Identification and Characterization of a Novel Antioxidant Peptide from Bovine Skim Milk Fermented by Lactococcus lactis SL6.,10.5851/kosfa.2017.37.3.402,ABTS,6,False,True
+2016,Antioxidants (Basel),A Review of Antioxidant Peptides Derived from Meat Muscle and By-Products.,10.3390/antiox5030032,"ABTS,DPPH,FRAP,羟自由基,超氧阴离子",145,False,False
+2016,Int J Mol Sci,A Review of the Latest Advances in Encrypted Bioactive Peptides from Protein-Rich Waste.,10.3390/ijms17060950,"ABTS,DPPH,超氧阴离子",74,False,False
+2016,PLoS One,Regulation of Nutritional Metabolism in Transition Dairy Cows: Energy Homeostasis and Health in Response to Post-Ruminal Choline and Methionine.,10.1371/journal.pone.0160659,FRAP,74,False,False
+2016,J Food Drug Anal,Biochemical characterization of a novel antioxidant and angiotensin I-converting enzyme inhibitory peptide from Struthio camelus egg white protein hydrolysis.,10.1016/j.jfda.2015.11.010,"ABTS,DPPH,羟自由基,超氧阴离子",40,False,True
+2016,Mar Drugs,Purification of Antioxidant Peptides by High Resolution Mass Spectrometry from Simulated Gastrointestinal Digestion Hydrolysates of Alaska Pollock (Theragra chalcogramma) Skin Collagen.,10.3390/md14100186,"ABTS,FRAP,羟自由基",29,False,True
+2015,Int J Mol Sci,Antioxidant and ACE Inhibitory Bioactive Peptides Purified from Egg Yolk Proteins.,10.3390/ijms161226155,"DPPH,羟自由基,超氧阴离子",49,False,False
+2014,Biomed Res Int,Food-derived bioactive peptides on inflammation and oxidative stress.,10.1155/2014/608979,FRAP,220,False,False
+2014,Int J Mol Sci,"Bioactive peptides in cereals and legumes: agronomical, biochemical and clinical aspects.",10.3390/ijms151121120,"DPPH,羟自由基,超氧阴离子",90,False,False
+2014,Biomed Res Int,Characterization and potential use of cuttlefish skin gelatin hydrolysates prepared by different microbial proteases.,10.1155/2014/461728,FRAP,41,False,True
+2014,Int J Pept,Cationic Bioactive Peptide from the Seeds of Benincasa hispida.,10.1155/2014/156060,DPPH,19,False,False
+2014,Korean J Food Sci Anim Resour,Antioxidant Effect and Functional Properties of Hydrolysates Derived from Egg-White Protein.,10.5851/kosfa.2014.34.3.362,"ABTS,DPPH,超氧阴离子",18,False,False
+2014,Korean J Food Sci Anim Resour,Preparation and Characterization of Antioxidant Peptides from Fermented Goat Placenta.,10.5851/kosfa.2014.34.6.769,DPPH,7,False,True
+2013,Mar Drugs,A new antiproliferative and antioxidant peptide isolated from Arca subcrenata.,10.3390/md11061800,"DPPH,羟自由基",21,False,True
+2013,Mar Drugs,A new in vitro anti-tumor polypeptide isolated from Arca inflata.,10.3390/md11124773,超氧阴离子,10,False,True
+2012,Mar Drugs,Bioactive peptides and depsipeptides with anticancer potential: sources from marine animals.,10.3390/md10050963,"ABTS,DPPH,FRAP",134,False,False
+2012,Molecules,Purification and identification of antioxidant peptides from enzymatic hydrolysates of Tilapia (Oreochromis niloticus) frame protein.,10.3390/molecules171112836,"DPPH,羟自由基,超氧阴离子",41,False,True
+2012,Int J Mol Sci,Ultrasonic-assisted enzymolysis to improve the antioxidant activities of peanut (Arachin conarachin L.) antioxidant hydrolysate.,10.3390/ijms13079051,"DPPH,超氧阴离子",27,False,False
+2011,Nutrients,Bioactive peptides from muscle sources: meat and fish.,10.3390/nu3090765,"DPPH,超氧阴离子",249,False,False
+2011,Int J Mol Sci,Chemometric analysis of the amino acid requirements of antioxidant food protein hydrolysates.,10.3390/ijms12053148,FRAP,159,False,False

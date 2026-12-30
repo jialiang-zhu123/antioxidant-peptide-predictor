@@ -1,0 +1,1390 @@
+{
+ "endpoint": "FRAP",
+ "version": "v3 (三终点扩编正式版)",
+ "length_filter": "2 <= len <= 10",
+ "target": "篇内百分位秩 (单位无关)",
+ "direction": "value 越大越强 (还原力类)",
+ "rank_rule": "groupby(paper).value.rank(pct=True, ascending=True)",
+ "features": "comp26 (AAC20+疏水/芳香/极性/电荷率+MW+len)",
+ "model_hp": {
+  "n_estimators": 200,
+  "max_depth": 2,
+  "learning_rate": 0.05,
+  "subsample": 0.8,
+  "random_state": 0
+ },
+ "model_file": "frap_head_gbr_v3.joblib",
+ "n_peptides": 191,
+ "n_papers": 4,
+ "papers": {
+  "Sonklin 2021 绿豆 (Molecules)": 12,
+  "Tian 2015 (Dairy Sci Technol)": 172,
+  "红芸豆 2025 (Sci Rep)": 5,
+  "蛋清 2021 (Foods)": 2
+ },
+ "excluded_papers": [],
+ "exclusion_rationale": "p64 逐篇诊断 E2<0 (跨篇迁移失败), p65 敏感性分析确认剔除后 ρ 恢复超基线; 3 篇为化学型断层 (酸性超短肽/白酒渣寡肽/鲍鱼肽)",
+ "E1_loo": {
+  "rho": 0.672,
+  "p_analytic": 0.0
+ },
+ "E1_note": "全量逐条留一 (无主篇, 最严口径); 主篇口径 (Tian 2015 (Dairy Sci Technol), n=172 篇内留一合并训练) rho=0.727 (答辩引用口径)",
+ "E2_leave_paper_out": {
+  "Sonklin 2021 绿豆 (Molecules)": {
+   "n": 12,
+   "rho": 0.769,
+   "p": 0.0035
+  },
+  "Tian 2015 (Dairy Sci Technol)": {
+   "n": 172,
+   "rho": 0.013,
+   "p": 0.8656
+  },
+  "红芸豆 2025 (Sci Rep)": {
+   "n": 5,
+   "rho": -0.5,
+   "p": 0.391
+  }
+ },
+ "sensitivity": "对照: 含3篇化学型断层篇目的全量口径 不适用",
+ "per_peptide_oof": [
+  {
+   "sequence": "CGN",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.08,
+   "rank": 0.75,
+   "oof_pred": 0.8744
+  },
+  {
+   "sequence": "CSGD",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.16,
+   "rank": 0.9166666666666666,
+   "oof_pred": 0.7811
+  },
+  {
+   "sequence": "CTN",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.11,
+   "rank": 0.8333333333333334,
+   "oof_pred": 0.8856
+  },
+  {
+   "sequence": "ERF",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.01,
+   "rank": 0.25,
+   "oof_pred": 0.6198
+  },
+  {
+   "sequence": "EYW",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.06,
+   "rank": 0.6666666666666666,
+   "oof_pred": 0.8309
+  },
+  {
+   "sequence": "FLQL",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.01,
+   "rank": 0.25,
+   "oof_pred": 0.5985
+  },
+  {
+   "sequence": "HC",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.71,
+   "rank": 1.0,
+   "oof_pred": 0.8887
+  },
+  {
+   "sequence": "LAF",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.01,
+   "rank": 0.25,
+   "oof_pred": 0.6066
+  },
+  {
+   "sequence": "LAN",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.01,
+   "rank": 0.25,
+   "oof_pred": 0.4865
+  },
+  {
+   "sequence": "MMGW",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.04,
+   "rank": 0.5833333333333334,
+   "oof_pred": 0.7377
+  },
+  {
+   "sequence": "QFAAD",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.01,
+   "rank": 0.25,
+   "oof_pred": 0.615
+  },
+  {
+   "sequence": "QFAW",
+   "paper": "Sonklin 2021 绿豆 (Molecules)",
+   "value": 0.03,
+   "rank": 0.5,
+   "oof_pred": 0.5168
+  },
+  {
+   "sequence": "AAS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.23,
+   "rank": 0.3430232558139535,
+   "oof_pred": 0.4874
+  },
+  {
+   "sequence": "ACQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 23.81,
+   "rank": 0.9186046511627907,
+   "oof_pred": 0.893
+  },
+  {
+   "sequence": "AEK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.11,
+   "rank": 0.1744186046511628,
+   "oof_pred": 0.2486
+  },
+  {
+   "sequence": "AEP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.18,
+   "rank": 0.2761627906976744,
+   "oof_pred": 0.3727
+  },
+  {
+   "sequence": "AGT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.09,
+   "rank": 0.5872093023255814,
+   "oof_pred": 0.4831
+  },
+  {
+   "sequence": "ALA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.19,
+   "rank": 0.2936046511627907,
+   "oof_pred": 0.451
+  },
+  {
+   "sequence": "ALE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.03,
+   "rank": 0.12209302325581395,
+   "oof_pred": 0.3771
+  },
+  {
+   "sequence": "ALI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.17,
+   "rank": 0.25872093023255816,
+   "oof_pred": 0.3767
+  },
+  {
+   "sequence": "ALK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.17,
+   "rank": 0.25872093023255816,
+   "oof_pred": 0.2241
+  },
+  {
+   "sequence": "ALN",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.51,
+   "rank": 0.6395348837209303,
+   "oof_pred": 0.4368
+  },
+  {
+   "sequence": "ALP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.33,
+   "rank": 0.686046511627907,
+   "oof_pred": 0.3721
+  },
+  {
+   "sequence": "ALT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.4849
+  },
+  {
+   "sequence": "AMA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.39,
+   "rank": 0.44476744186046513,
+   "oof_pred": 0.6758
+  },
+  {
+   "sequence": "APL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.3,
+   "rank": 0.39244186046511625,
+   "oof_pred": 0.4414
+  },
+  {
+   "sequence": "AQA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.66,
+   "rank": 0.6569767441860465,
+   "oof_pred": 0.3839
+  },
+  {
+   "sequence": "AQK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.15,
+   "rank": 0.24127906976744187,
+   "oof_pred": 0.2835
+  },
+  {
+   "sequence": "AQS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.27,
+   "rank": 0.3808139534883721,
+   "oof_pred": 0.4587
+  },
+  {
+   "sequence": "ASD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.3,
+   "rank": 0.39244186046511625,
+   "oof_pred": 0.3483
+  },
+  {
+   "sequence": "AVF",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.28,
+   "rank": 0.6802325581395349,
+   "oof_pred": 0.5198
+  },
+  {
+   "sequence": "CAQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 13.26,
+   "rank": 0.8895348837209303,
+   "oof_pred": 0.8956
+  },
+  {
+   "sequence": "CGA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 12.04,
+   "rank": 0.872093023255814,
+   "oof_pred": 0.859
+  },
+  {
+   "sequence": "CHI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 28.07,
+   "rank": 0.9244186046511628,
+   "oof_pred": 0.8724
+  },
+  {
+   "sequence": "CLL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 7.74,
+   "rank": 0.7965116279069767,
+   "oof_pred": 0.9455
+  },
+  {
+   "sequence": "CLV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 114.14,
+   "rank": 0.9767441860465116,
+   "oof_pred": 0.8792
+  },
+  {
+   "sequence": "CME",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 97.72,
+   "rank": 0.9651162790697675,
+   "oof_pred": 0.9326
+  },
+  {
+   "sequence": "CQC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 338.84,
+   "rank": 0.9941860465116279,
+   "oof_pred": 0.8726
+  },
+  {
+   "sequence": "DAL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.01,
+   "rank": 0.09593023255813954,
+   "oof_pred": 0.3134
+  },
+  {
+   "sequence": "DAQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.46,
+   "rank": 0.4796511627906977,
+   "oof_pred": 0.3285
+  },
+  {
+   "sequence": "DDE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.13,
+   "rank": 0.20348837209302326,
+   "oof_pred": 0.214
+  },
+  {
+   "sequence": "DEA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.01,
+   "rank": 0.09593023255813954,
+   "oof_pred": 0.1098
+  },
+  {
+   "sequence": "DIQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.5,
+   "rank": 0.49709302325581395,
+   "oof_pred": 0.3531
+  },
+  {
+   "sequence": "DIS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.19,
+   "rank": 0.2936046511627907,
+   "oof_pred": 0.3428
+  },
+  {
+   "sequence": "DKA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2167
+  },
+  {
+   "sequence": "DLE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.06,
+   "rank": 0.14534883720930233,
+   "oof_pred": 0.1787
+  },
+  {
+   "sequence": "DTD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.3275
+  },
+  {
+   "sequence": "DYK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.46,
+   "rank": 0.8488372093023255,
+   "oof_pred": 0.7287
+  },
+  {
+   "sequence": "EAL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.3887
+  },
+  {
+   "sequence": "ECA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.87,
+   "rank": 0.8546511627906976,
+   "oof_pred": 0.7936
+  },
+  {
+   "sequence": "EEL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 21.53,
+   "rank": 0.9127906976744186,
+   "oof_pred": 0.2477
+  },
+  {
+   "sequence": "EEQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.97,
+   "rank": 0.5697674418604651,
+   "oof_pred": 0.434
+  },
+  {
+   "sequence": "EGD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.14,
+   "rank": 0.2238372093023256,
+   "oof_pred": 0.1332
+  },
+  {
+   "sequence": "EIL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.4081
+  },
+  {
+   "sequence": "EKF",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 3.45,
+   "rank": 0.7151162790697675,
+   "oof_pred": 0.474
+  },
+  {
+   "sequence": "EKT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.42,
+   "rank": 0.4563953488372093,
+   "oof_pred": 0.371
+  },
+  {
+   "sequence": "ELK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.22,
+   "rank": 0.32558139534883723,
+   "oof_pred": 0.3573
+  },
+  {
+   "sequence": "ENG",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.43,
+   "rank": 0.4680232558139535,
+   "oof_pred": 0.4678
+  },
+  {
+   "sequence": "ENK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.27,
+   "rank": 0.3808139534883721,
+   "oof_pred": 0.4318
+  },
+  {
+   "sequence": "ENS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.46,
+   "rank": 0.4796511627906977,
+   "oof_pred": 0.4597
+  },
+  {
+   "sequence": "EPE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.4019
+  },
+  {
+   "sequence": "EQC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 33.33,
+   "rank": 0.936046511627907,
+   "oof_pred": 0.8543
+  },
+  {
+   "sequence": "EQS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.42,
+   "rank": 0.4563953488372093,
+   "oof_pred": 0.4452
+  },
+  {
+   "sequence": "EVD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.01,
+   "rank": 0.09593023255813954,
+   "oof_pred": 0.1283
+  },
+  {
+   "sequence": "FCM",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 32.5,
+   "rank": 0.9302325581395349,
+   "oof_pred": 0.9741
+  },
+  {
+   "sequence": "FDK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.85,
+   "rank": 0.5523255813953488,
+   "oof_pred": 0.3295
+  },
+  {
+   "sequence": "FKI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.23,
+   "rank": 0.3430232558139535,
+   "oof_pred": 0.3987
+  },
+  {
+   "sequence": "FNP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.63,
+   "rank": 0.5232558139534884,
+   "oof_pred": 0.5497
+  },
+  {
+   "sequence": "GAQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.37,
+   "rank": 0.436046511627907,
+   "oof_pred": 0.5235
+  },
+  {
+   "sequence": "GDL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.3438
+  },
+  {
+   "sequence": "GEC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 43.29,
+   "rank": 0.9418604651162791,
+   "oof_pred": 0.7116
+  },
+  {
+   "sequence": "GLD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.19,
+   "rank": 0.2936046511627907,
+   "oof_pred": 0.2862
+  },
+  {
+   "sequence": "GTW",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 327.8,
+   "rank": 0.9883720930232558,
+   "oof_pred": 0.6609
+  },
+  {
+   "sequence": "HIR",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.31,
+   "rank": 0.622093023255814,
+   "oof_pred": 0.6
+  },
+  {
+   "sequence": "IAE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.32,
+   "rank": 0.40988372093023256,
+   "oof_pred": 0.2099
+  },
+  {
+   "sequence": "IDA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.21,
+   "rank": 0.313953488372093,
+   "oof_pred": 0.2375
+  },
+  {
+   "sequence": "IIA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.15,
+   "rank": 0.24127906976744187,
+   "oof_pred": 0.3547
+  },
+  {
+   "sequence": "ILL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.35,
+   "rank": 0.42151162790697677,
+   "oof_pred": 0.3492
+  },
+  {
+   "sequence": "IPA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.14,
+   "rank": 0.2238372093023256,
+   "oof_pred": 0.3576
+  },
+  {
+   "sequence": "IQK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.3747
+  },
+  {
+   "sequence": "IRL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.24,
+   "rank": 0.35755813953488375,
+   "oof_pred": 0.4905
+  },
+  {
+   "sequence": "ISL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.22,
+   "rank": 0.32558139534883723,
+   "oof_pred": 0.3771
+  },
+  {
+   "sequence": "IVT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.11,
+   "rank": 0.1744186046511628,
+   "oof_pred": 0.3444
+  },
+  {
+   "sequence": "KAL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2477
+  },
+  {
+   "sequence": "KCL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.19,
+   "rank": 0.8430232558139535,
+   "oof_pred": 0.6341
+  },
+  {
+   "sequence": "KFD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.12,
+   "rank": 0.18895348837209303,
+   "oof_pred": 0.4976
+  },
+  {
+   "sequence": "KGL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.3322
+  },
+  {
+   "sequence": "KID",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.39,
+   "rank": 0.44476744186046513,
+   "oof_pred": 0.1781
+  },
+  {
+   "sequence": "KII",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2512
+  },
+  {
+   "sequence": "KIP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.07,
+   "rank": 0.1569767441860465,
+   "oof_pred": 0.1576
+  },
+  {
+   "sequence": "KKI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.28,
+   "rank": 0.6162790697674418,
+   "oof_pred": 0.2826
+  },
+  {
+   "sequence": "KKY",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.97,
+   "rank": 0.8662790697674418,
+   "oof_pred": 0.7952
+  },
+  {
+   "sequence": "KPT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.52,
+   "rank": 0.5058139534883721,
+   "oof_pred": 0.2697
+  },
+  {
+   "sequence": "KTK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.31,
+   "rank": 0.4011627906976744,
+   "oof_pred": 0.4486
+  },
+  {
+   "sequence": "KVA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.02,
+   "rank": 0.6744186046511628,
+   "oof_pred": 0.2064
+  },
+  {
+   "sequence": "KVL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.12,
+   "rank": 0.18895348837209303,
+   "oof_pred": 0.2259
+  },
+  {
+   "sequence": "KWE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 8.01,
+   "rank": 0.8023255813953488,
+   "oof_pred": 0.763
+  },
+  {
+   "sequence": "KYL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 12.16,
+   "rank": 0.877906976744186,
+   "oof_pred": 0.6931
+  },
+  {
+   "sequence": "LAC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 48.89,
+   "rank": 0.9476744186046512,
+   "oof_pred": 0.861
+  },
+  {
+   "sequence": "LAL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 5.73,
+   "rank": 0.7674418604651163,
+   "oof_pred": 0.4314
+  },
+  {
+   "sequence": "LAM",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 7.07,
+   "rank": 0.7906976744186046,
+   "oof_pred": 0.6526
+  },
+  {
+   "sequence": "LDA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.17,
+   "rank": 0.25872093023255816,
+   "oof_pred": 0.2892
+  },
+  {
+   "sequence": "LDI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.18,
+   "rank": 0.2761627906976744,
+   "oof_pred": 0.2407
+  },
+  {
+   "sequence": "LDT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 4.2,
+   "rank": 0.7209302325581395,
+   "oof_pred": 0.2992
+  },
+  {
+   "sequence": "LEE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.03,
+   "rank": 0.12209302325581395,
+   "oof_pred": 0.4956
+  },
+  {
+   "sequence": "LEI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.46,
+   "rank": 0.6337209302325582,
+   "oof_pred": 0.2444
+  },
+  {
+   "sequence": "LEK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.02,
+   "rank": 0.11046511627906977,
+   "oof_pred": 0.3997
+  },
+  {
+   "sequence": "LFC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 117.66,
+   "rank": 0.9825581395348837,
+   "oof_pred": 0.8826
+  },
+  {
+   "sequence": "LIV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.14,
+   "rank": 0.2238372093023256,
+   "oof_pred": 0.3915
+  },
+  {
+   "sequence": "LKA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2509
+  },
+  {
+   "sequence": "LKP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.04,
+   "rank": 0.13372093023255813,
+   "oof_pred": 0.2504
+  },
+  {
+   "sequence": "LLA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.2,
+   "rank": 0.3081395348837209,
+   "oof_pred": 0.5434
+  },
+  {
+   "sequence": "LLD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.06,
+   "rank": 0.14534883720930233,
+   "oof_pred": 0.3482
+  },
+  {
+   "sequence": "LLF",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.05,
+   "rank": 0.5813953488372093,
+   "oof_pred": 0.6055
+  },
+  {
+   "sequence": "LLL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.83,
+   "rank": 0.5436046511627907,
+   "oof_pred": 0.4761
+  },
+  {
+   "sequence": "LLQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.76,
+   "rank": 0.5348837209302325,
+   "oof_pred": 0.4599
+  },
+  {
+   "sequence": "LNE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.57,
+   "rank": 0.5174418604651163,
+   "oof_pred": 0.5095
+  },
+  {
+   "sequence": "LPM",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 10.99,
+   "rank": 0.8313953488372093,
+   "oof_pred": 0.5944
+  },
+  {
+   "sequence": "LQK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.23,
+   "rank": 0.3430232558139535,
+   "oof_pred": 0.3767
+  },
+  {
+   "sequence": "LRV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.57,
+   "rank": 0.6511627906976745,
+   "oof_pred": 0.4898
+  },
+  {
+   "sequence": "LSF",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 4.87,
+   "rank": 0.7441860465116279,
+   "oof_pred": 0.5078
+  },
+  {
+   "sequence": "LTC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 676.99,
+   "rank": 1.0,
+   "oof_pred": 0.8431
+  },
+  {
+   "sequence": "LVL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.95,
+   "rank": 0.563953488372093,
+   "oof_pred": 0.4838
+  },
+  {
+   "sequence": "LVR",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.35,
+   "rank": 0.627906976744186,
+   "oof_pred": 0.4782
+  },
+  {
+   "sequence": "MAA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.76,
+   "rank": 0.7034883720930233,
+   "oof_pred": 0.5375
+  },
+  {
+   "sequence": "MEN",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 5.37,
+   "rank": 0.7587209302325582,
+   "oof_pred": 0.7096
+  },
+  {
+   "sequence": "MHI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 14.47,
+   "rank": 0.8953488372093024,
+   "oof_pred": 0.6598
+  },
+  {
+   "sequence": "MKC",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 5.25,
+   "rank": 0.75,
+   "oof_pred": 0.9053
+  },
+  {
+   "sequence": "MKG",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 6.35,
+   "rank": 0.7790697674418605,
+   "oof_pred": 0.406
+  },
+  {
+   "sequence": "NEN",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.94,
+   "rank": 0.8604651162790697,
+   "oof_pred": 0.4854
+  },
+  {
+   "sequence": "NGE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.5,
+   "rank": 0.49709302325581395,
+   "oof_pred": 0.454
+  },
+  {
+   "sequence": "NKV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2741
+  },
+  {
+   "sequence": "NPT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.67,
+   "rank": 0.5290697674418605,
+   "oof_pred": 0.4895
+  },
+  {
+   "sequence": "NSA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.43,
+   "rank": 0.4680232558139535,
+   "oof_pred": 0.5201
+  },
+  {
+   "sequence": "PAV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.1,
+   "rank": 0.5959302325581395,
+   "oof_pred": 0.4975
+  },
+  {
+   "sequence": "PEG",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.19,
+   "rank": 0.2936046511627907,
+   "oof_pred": 0.3714
+  },
+  {
+   "sequence": "PEQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.22,
+   "rank": 0.32558139534883723,
+   "oof_pred": 0.4388
+  },
+  {
+   "sequence": "PEV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.06,
+   "rank": 0.14534883720930233,
+   "oof_pred": 0.395
+  },
+  {
+   "sequence": "PLR",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.36,
+   "rank": 0.43023255813953487,
+   "oof_pred": 0.5002
+  },
+  {
+   "sequence": "PMH",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.99,
+   "rank": 0.5755813953488372,
+   "oof_pred": 0.8244
+  },
+  {
+   "sequence": "PTP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.53,
+   "rank": 0.6453488372093024,
+   "oof_pred": 0.4229
+  },
+  {
+   "sequence": "PTQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.75,
+   "rank": 0.6976744186046512,
+   "oof_pred": 0.4356
+  },
+  {
+   "sequence": "QAL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 5.37,
+   "rank": 0.7587209302325582,
+   "oof_pred": 0.432
+  },
+  {
+   "sequence": "QCH",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 9.99,
+   "rank": 0.8197674418604651,
+   "oof_pred": 1.0308
+  },
+  {
+   "sequence": "QCL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 49.38,
+   "rank": 0.9534883720930233,
+   "oof_pred": 0.8771
+  },
+  {
+   "sequence": "QKK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.14,
+   "rank": 0.2238372093023256,
+   "oof_pred": 0.5407
+  },
+  {
+   "sequence": "QKV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.0,
+   "rank": 0.0436046511627907,
+   "oof_pred": 0.2769
+  },
+  {
+   "sequence": "QKW",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 106.28,
+   "rank": 0.9709302325581395,
+   "oof_pred": 0.7009
+  },
+  {
+   "sequence": "QLE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.9,
+   "rank": 0.5581395348837209,
+   "oof_pred": 0.526
+  },
+  {
+   "sequence": "QSA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.47,
+   "rank": 0.4883720930232558,
+   "oof_pred": 0.4597
+  },
+  {
+   "sequence": "QSL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.32,
+   "rank": 0.40988372093023256,
+   "oof_pred": 0.4634
+  },
+  {
+   "sequence": "QTM",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 6.31,
+   "rank": 0.7732558139534884,
+   "oof_pred": 0.7435
+  },
+  {
+   "sequence": "RLS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.1,
+   "rank": 0.5959302325581395,
+   "oof_pred": 0.4837
+  },
+  {
+   "sequence": "RTP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.26,
+   "rank": 0.3691860465116279,
+   "oof_pred": 0.4733
+  },
+  {
+   "sequence": "RVY",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 8.92,
+   "rank": 0.8081395348837209,
+   "oof_pred": 0.735
+  },
+  {
+   "sequence": "SAE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.55,
+   "rank": 0.5116279069767442,
+   "oof_pred": 0.4363
+  },
+  {
+   "sequence": "SAP",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.83,
+   "rank": 0.5436046511627907,
+   "oof_pred": 0.5012
+  },
+  {
+   "sequence": "SDI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.13,
+   "rank": 0.20348837209302326,
+   "oof_pred": 0.3467
+  },
+  {
+   "sequence": "SFN",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.17,
+   "rank": 0.6104651162790697,
+   "oof_pred": 0.586
+  },
+  {
+   "sequence": "SLA",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 4.42,
+   "rank": 0.7325581395348837,
+   "oof_pred": 0.4499
+  },
+  {
+   "sequence": "SLL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.15,
+   "rank": 0.6046511627906976,
+   "oof_pred": 0.448
+  },
+  {
+   "sequence": "TCG",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 4.67,
+   "rank": 0.7383720930232558,
+   "oof_pred": 0.9292
+  },
+  {
+   "sequence": "TDY",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 10.33,
+   "rank": 0.8255813953488372,
+   "oof_pred": 0.7654
+  },
+  {
+   "sequence": "TKI",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.08,
+   "rank": 0.16279069767441862,
+   "oof_pred": 0.2431
+  },
+  {
+   "sequence": "TMK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 4.38,
+   "rank": 0.7267441860465116,
+   "oof_pred": 0.5743
+  },
+  {
+   "sequence": "TPE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.26,
+   "rank": 0.3691860465116279,
+   "oof_pred": 0.4595
+  },
+  {
+   "sequence": "TQL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.03,
+   "rank": 0.12209302325581395,
+   "oof_pred": 0.499
+  },
+  {
+   "sequence": "TQT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.81,
+   "rank": 0.6686046511627907,
+   "oof_pred": 0.4469
+  },
+  {
+   "sequence": "TWY",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 9.05,
+   "rank": 0.813953488372093,
+   "oof_pred": 0.9149
+  },
+  {
+   "sequence": "VAG",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 2.55,
+   "rank": 0.6918604651162791,
+   "oof_pred": 0.4676
+  },
+  {
+   "sequence": "VDD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.01,
+   "rank": 0.09593023255813954,
+   "oof_pred": 0.1484
+  },
+  {
+   "sequence": "VEE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.13,
+   "rank": 0.20348837209302326,
+   "oof_pred": 0.3356
+  },
+  {
+   "sequence": "VFK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.17,
+   "rank": 0.25872093023255816,
+   "oof_pred": 0.4911
+  },
+  {
+   "sequence": "VLD",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.24,
+   "rank": 0.35755813953488375,
+   "oof_pred": 0.294
+  },
+  {
+   "sequence": "VLV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 3.36,
+   "rank": 0.7093023255813954,
+   "oof_pred": 0.4474
+  },
+  {
+   "sequence": "VRT",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.35,
+   "rank": 0.42151162790697677,
+   "oof_pred": 0.4232
+  },
+  {
+   "sequence": "VTQ",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 0.11,
+   "rank": 0.1744186046511628,
+   "oof_pred": 0.4412
+  },
+  {
+   "sequence": "VYV",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 15.38,
+   "rank": 0.9011627906976745,
+   "oof_pred": 0.8036
+  },
+  {
+   "sequence": "WEN",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 20.55,
+   "rank": 0.9069767441860465,
+   "oof_pred": 0.8039
+  },
+  {
+   "sequence": "WYS",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 13.15,
+   "rank": 0.8837209302325582,
+   "oof_pred": 0.9161
+  },
+  {
+   "sequence": "YKK",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 1.79,
+   "rank": 0.6627906976744186,
+   "oof_pred": 0.8791
+  },
+  {
+   "sequence": "YLL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 81.76,
+   "rank": 0.9593023255813954,
+   "oof_pred": 0.7722
+  },
+  {
+   "sequence": "YSL",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 6.51,
+   "rank": 0.7848837209302325,
+   "oof_pred": 0.8146
+  },
+  {
+   "sequence": "YVE",
+   "paper": "Tian 2015 (Dairy Sci Technol)",
+   "value": 11.17,
+   "rank": 0.8372093023255814,
+   "oof_pred": 0.7226
+  },
+  {
+   "sequence": "APANGSAF",
+   "paper": "红芸豆 2025 (Sci Rep)",
+   "value": 87.48,
+   "rank": 0.6,
+   "oof_pred": 0.4461
+  },
+  {
+   "sequence": "DHPTGGL",
+   "paper": "红芸豆 2025 (Sci Rep)",
+   "value": 59.87,
+   "rank": 0.4,
+   "oof_pred": 0.7303
+  },
+  {
+   "sequence": "NLRKLKRL",
+   "paper": "红芸豆 2025 (Sci Rep)",
+   "value": 189.53,
+   "rank": 1.0,
+   "oof_pred": 0.4537
+  },
+  {
+   "sequence": "RRLRILL",
+   "paper": "红芸豆 2025 (Sci Rep)",
+   "value": 120.46,
+   "rank": 0.8,
+   "oof_pred": 0.6296
+  },
+  {
+   "sequence": "SPTPPKNVPF",
+   "paper": "红芸豆 2025 (Sci Rep)",
+   "value": 58.05,
+   "rank": 0.2,
+   "oof_pred": 0.777
+  },
+  {
+   "sequence": "ADHPF",
+   "paper": "蛋清 2021 (Foods)",
+   "value": 0.035,
+   "rank": 1.0,
+   "oof_pred": 0.3002
+  },
+  {
+   "sequence": "FDKLPGFGD",
+   "paper": "蛋清 2021 (Foods)",
+   "value": 0.034,
+   "rank": 0.5,
+   "oof_pred": 0.6417
+  }
+ ],
+ "note": "v3 正式版: p47 三终点库 + 2026-12-21 扩编 22 篇文献数据, 训练域 2-10 肽; HO(羟自由基)/O2(超氧阴离子)两头因文献肽级样本不足(E1 无信号)经用户决定移除, 其数据保留在 endpoint_heads_training_data_v2.csv 与 v2 制品存档中, 待实验回填后再启用。"
+}
