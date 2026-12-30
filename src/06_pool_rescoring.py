@@ -3,16 +3,22 @@
 
 输入:
   models/discovery/walnut_scores_{base,pu,pu_mmd}.csv  (判别模型三臂 5 折均值)
-  models/{frap,dpph,abts}_head_gbr_v3.joblib           (效价排序模型)
+  models/{frap,dpph,abts}_head_gbr.joblib              (fixed 官方效价头, 默认)
 输出:
-  results/walnut_pool_scores_v3.csv
+  results/walnut_pool_scores.csv                       (默认, fixed 官方口径)
+
+  --variant expanded  改用 models/*_head_gbr_expanded.joblib (扩编版 v3, 仅敏感性分析),
+                      输出 results/walnut_pool_scores_expanded.csv
 
 口径:
   disc = 0.6*s_base + 0.2*s_pu + 0.2*s_pu_mmd
   main_rank: tier0 (W/Y) -> max(DPPH, ABTS); tier1 (C/H) -> FRAP;
              tier2 -> 三终点均值
   reco = 0.45*disc + 0.35*main_rank + 0.20*tier_weight
+
+注意: 两口径的 disc 列完全相同 (判别层冻结分数), 只有效价秩与 reco 不同。
 """
+import argparse
 import os
 import sys
 
@@ -32,6 +38,11 @@ OCCUPIED = {'GPRPPV', 'AGEEIPAA', 'PHHDPPARNL', 'FGPRPPVS', 'PPGV', 'LTPAL',
 
 
 def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--variant', choices=['fixed', 'expanded'], default='fixed')
+    a = ap.parse_args()
+    tag = '' if a.variant == 'fixed' else '_expanded'
+
     frames = {}
     for arm in ('base', 'pu', 'pu_mmd'):
         frames[arm] = pd.read_csv(os.path.join(
@@ -54,7 +65,7 @@ def main():
     X = comp_feats(seqs)
     for ep in ('FRAP', 'DPPH', 'ABTS'):
         m = joblib.load(os.path.join(B, 'models',
-                                     f'{ep.lower()}_head_gbr_v3.joblib'))
+                                     f'{ep.lower()}_head_gbr{tag}.joblib'))
         df[f'{ep.lower()}_rank'] = np.clip(m.predict(X), 0, 1).round(3)
 
     df['main_rank'] = np.where(
@@ -71,10 +82,12 @@ def main():
     cols = ['rank', 'sequence', 'length', 'tier', 'disc', 'conf_p_mean',
             'frap_rank', 'dpph_rank', 'abts_rank', 'main_rank', 'reco',
             'known_active', 'occupied']
-    out_path = os.path.join(B, 'results', 'walnut_pool_scores_v3.csv')
+    out_path = os.path.join(B, 'results',
+                            f'walnut_pool_scores{tag}.csv')
     out[cols].to_csv(out_path, index=False, encoding='utf-8-sig')
-    print(f'融合打分 {len(out)} 条 -> {os.path.relpath(out_path, B)}')
-    print(out[cols].head(20).to_string(index=False))
+    print(f'融合打分 ({a.variant}) {len(out)} 条 -> '
+          f'{os.path.relpath(out_path, B)}')
+    print(out[cols].head(12).to_string(index=False))
 
 
 if __name__ == '__main__':

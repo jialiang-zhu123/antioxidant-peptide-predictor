@@ -1,6 +1,6 @@
 {
  "endpoint": "FRAP",
- "version": "v3 (三终点扩编正式版)",
+ "version": "expanded (v3 三终点扩编版; 仅敏感性分析, 非官方口径)",
  "length_filter": "2 <= len <= 10",
  "target": "篇内百分位秩 (单位无关)",
  "direction": "value 越大越强 (还原力类)",
@@ -13,7 +13,7 @@
   "subsample": 0.8,
   "random_state": 0
  },
- "model_file": "frap_head_gbr_v3.joblib",
+ "model_file": "frap_head_gbr_expanded.joblib",
  "n_peptides": 191,
  "n_papers": 4,
  "papers": {
@@ -1386,5 +1386,6 @@
    "oof_pred": 0.6417
   }
  ],
- "note": "v3 正式版: p47 三终点库 + 2026-12-21 扩编 22 篇文献数据, 训练域 2-10 肽; HO(羟自由基)/O2(超氧阴离子)两头因文献肽级样本不足(E1 无信号)经用户决定移除, 其数据保留在 endpoint_heads_training_data_v2.csv 与 v2 制品存档中, 待实验回填后再启用。"
+ "note": "v3 正式版: p47 三终点库 + 2026-12-21 扩编 22 篇文献数据, 训练域 2-10 肽; HO(羟自由基)/O2(超氧阴离子)两头因文献肽级样本不足(E1 无信号)经用户决定移除, 其数据保留在 endpoint_heads_training_data_v2.csv 与 v2 制品存档中, 待实验回填后再启用。",
+ "official_note": "官方/送合成口径为 fixed 版 (347 行) — 见 *_crosspaper_frozen_fixed.json; 本扩编版仅用于敏感性分析"
 }

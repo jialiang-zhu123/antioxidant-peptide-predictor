@@ -1,0 +1,750 @@
+{
+ "endpoint": "DPPH",
+ "version": "fixed (2026-12-18 送合成冻结版; 官方口径)",
+ "length_filter": "无 (未施加长度过滤: FRAP 196 行含 5 行 11-16 aa, DPPH 90 行含 4 行 12-16 aa; 与现存冻结 joblib 一致)",
+ "target": "篇内百分位秩 (单位无关)",
+ "direction": "value 越小越强 (uM IC50), 强=秩1",
+ "rank_rule": "groupby(paper).value.rank(pct=True, ascending=False)",
+ "features": "comp26 (AAC20+疏水/芳香/极性/电荷率+MW+len)",
+ "model_hp": {
+  "n_estimators": 200,
+  "max_depth": 2,
+  "learning_rate": 0.05,
+  "subsample": 0.8,
+  "random_state": 0
+ },
+ "model_file": "dpph_head_gbr.joblib",
+ "training_table": "data/training_data_fixed.csv",
+ "n_peptides": 90,
+ "n_papers": 14,
+ "papers": {
+  "10.3390/antiox15101338": 3,
+  "10.3390/foods11101498": 4,
+  "10.3390/foods15193488": 3,
+  "10.3390/md17010023": 7,
+  "10.3390/md17020078": 5,
+  "10.3390/md17040224": 8,
+  "10.3390/md17050251": 5,
+  "10.3390/md17090531": 4,
+  "10.3390/md17100565": 2,
+  "10.3390/md18030156": 6,
+  "10.3390/md19060347": 15,
+  "10.3390/md20100626": 10,
+  "10.3390/md21030169": 16,
+  "10.3390/molecules28072952": 2
+ },
+ "excluded_papers": [],
+ "exclusion_rationale": "送合成冻结版不含跨篇剔除; 2026-12-21 扩编版 (expanded, 392 行) 剔除 3 篇化学型断层篇目, 见 *_crosspaper_frozen_expanded.json",
+ "E1_loo": {
+  "rho": 0.409,
+  "p_analytic": 6.3e-05
+ },
+ "E1_note": "全量逐条留一 (无主篇, 最严口径)",
+ "E2_leave_paper_out": {
+  "10.3390/antiox15101338": {
+   "n": 3,
+   "rho": 1.0,
+   "p": 0.0
+  },
+  "10.3390/foods11101498": {
+   "n": 4,
+   "rho": 0.0,
+   "p": 1.0
+  },
+  "10.3390/foods15193488": {
+   "n": 3,
+   "rho": 1.0,
+   "p": 0.0
+  },
+  "10.3390/md17010023": {
+   "n": 7,
+   "rho": 0.393,
+   "p": 0.3833
+  },
+  "10.3390/md17020078": {
+   "n": 5,
+   "rho": 0.1,
+   "p": 0.8729
+  },
+  "10.3390/md17040224": {
+   "n": 8,
+   "rho": 0.024,
+   "p": 0.9554
+  },
+  "10.3390/md17050251": {
+   "n": 5,
+   "rho": -0.1,
+   "p": 0.8729
+  },
+  "10.3390/md17090531": {
+   "n": 4,
+   "rho": -0.8,
+   "p": 0.2
+  },
+  "10.3390/md17100565": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
+  },
+  "10.3390/md18030156": {
+   "n": 6,
+   "rho": 0.6,
+   "p": 0.208
+  },
+  "10.3390/md19060347": {
+   "n": 15,
+   "rho": 0.557,
+   "p": 0.031
+  },
+  "10.3390/md20100626": {
+   "n": 10,
+   "rho": 0.358,
+   "p": 0.3104
+  },
+  "10.3390/md21030169": {
+   "n": 16,
+   "rho": 0.568,
+   "p": 0.0218
+  },
+  "10.3390/molecules28072952": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
+  }
+ },
+ "sensitivity": "扩编版 expanded (392 行: FRAP 191/4篇, DPPH 106/22篇, ABTS 95/18篇) LOO rho = 0.672 / 0.425 / 0.345; 仅作敏感性分析, 非送合成/官方口径",
+ "joblib_refit_max_abs_diff": 0.0,
+ "per_peptide_oof": [
+  {
+   "sequence": "FPALLF",
+   "paper": "10.3390/antiox15101338",
+   "value": 3278.57,
+   "rank": 0.3333333333333333,
+   "oof_pred": 0.6414
+  },
+  {
+   "sequence": "GPAPWGF",
+   "paper": "10.3390/antiox15101338",
+   "value": 2020.97,
+   "rank": 1.0,
+   "oof_pred": 0.7699
+  },
+  {
+   "sequence": "LPLPLF",
+   "paper": "10.3390/antiox15101338",
+   "value": 3167.07,
+   "rank": 0.6666666666666666,
+   "oof_pred": 0.3161
+  },
+  {
+   "sequence": "GLDELSEEDRLT",
+   "paper": "10.3390/foods11101498",
+   "value": 777.82,
+   "rank": 0.25,
+   "oof_pred": 0.567
+  },
+  {
+   "sequence": "LEADNVGVVLMGDGR",
+   "paper": "10.3390/foods11101498",
+   "value": 446.96,
+   "rank": 0.5,
+   "oof_pred": 0.5524
+  },
+  {
+   "sequence": "LIDDSFGTDAPVPERL",
+   "paper": "10.3390/foods11101498",
+   "value": 412.88,
+   "rank": 0.75,
+   "oof_pred": 0.6155
+  },
+  {
+   "sequence": "LYEEMKESKVINADK",
+   "paper": "10.3390/foods11101498",
+   "value": 295.12,
+   "rank": 1.0,
+   "oof_pred": 0.6178
+  },
+  {
+   "sequence": "FK",
+   "paper": "10.3390/foods15193488",
+   "value": 62863.71,
+   "rank": 0.3333333333333333,
+   "oof_pred": 0.6477
+  },
+  {
+   "sequence": "FKP",
+   "paper": "10.3390/foods15193488",
+   "value": 22730.38,
+   "rank": 0.6666666666666666,
+   "oof_pred": 0.6652
+  },
+  {
+   "sequence": "RRF",
+   "paper": "10.3390/foods15193488",
+   "value": 17411.12,
+   "rank": 1.0,
+   "oof_pred": 0.7414
+  },
+  {
+   "sequence": "AKG",
+   "paper": "10.3390/md17010023",
+   "value": 2283.3,
+   "rank": 0.8571428571428571,
+   "oof_pred": 0.4708
+  },
+  {
+   "sequence": "IYG",
+   "paper": "10.3390/md17010023",
+   "value": 1887.92,
+   "rank": 1.0,
+   "oof_pred": 0.6693
+  },
+  {
+   "sequence": "KA",
+   "paper": "10.3390/md17010023",
+   "value": 4153.95,
+   "rank": 0.7142857142857143,
+   "oof_pred": 0.5884
+  },
+  {
+   "sequence": "KS",
+   "paper": "10.3390/md17010023",
+   "value": 32941.93,
+   "rank": 0.14285714285714285,
+   "oof_pred": 0.4142
+  },
+  {
+   "sequence": "QNDER",
+   "paper": "10.3390/md17010023",
+   "value": 7496.79,
+   "rank": 0.2857142857142857,
+   "oof_pred": 0.2907
+  },
+  {
+   "sequence": "TKA",
+   "paper": "10.3390/md17010023",
+   "value": 4478.45,
+   "rank": 0.5714285714285714,
+   "oof_pred": 0.3115
+  },
+  {
+   "sequence": "VK",
+   "paper": "10.3390/md17010023",
+   "value": 5147.37,
+   "rank": 0.42857142857142855,
+   "oof_pred": 0.338
+  },
+  {
+   "sequence": "AGPM",
+   "paper": "10.3390/md17020078",
+   "value": 4436.58,
+   "rank": 0.4,
+   "oof_pred": 0.4748
+  },
+  {
+   "sequence": "GADIVA",
+   "paper": "10.3390/md17020078",
+   "value": 1047.24,
+   "rank": 0.8,
+   "oof_pred": 0.4808
+  },
+  {
+   "sequence": "GAEGFIF",
+   "paper": "10.3390/md17020078",
+   "value": 405.76,
+   "rank": 1.0,
+   "oof_pred": 0.7617
+  },
+  {
+   "sequence": "GAPGPEMV",
+   "paper": "10.3390/md17020078",
+   "value": 2551.74,
+   "rank": 0.6,
+   "oof_pred": 0.5248
+  },
+  {
+   "sequence": "GPDGR",
+   "paper": "10.3390/md17020078",
+   "value": 4977.67,
+   "rank": 0.2,
+   "oof_pred": 0.6353
+  },
+  {
+   "sequence": "GATGPQG",
+   "paper": "10.3390/md17040224",
+   "value": 6225.79,
+   "rank": 0.375,
+   "oof_pred": 0.2556
+  },
+  {
+   "sequence": "GPFGPM",
+   "paper": "10.3390/md17040224",
+   "value": 13123.32,
+   "rank": 0.125,
+   "oof_pred": 0.7784
+  },
+  {
+   "sequence": "GPTGAKG",
+   "paper": "10.3390/md17040224",
+   "value": 7896.88,
+   "rank": 0.25,
+   "oof_pred": 0.3926
+  },
+  {
+   "sequence": "GPTGE",
+   "paper": "10.3390/md17040224",
+   "value": 3179.47,
+   "rank": 0.625,
+   "oof_pred": 0.224
+  },
+  {
+   "sequence": "GPY",
+   "paper": "10.3390/md17040224",
+   "value": 3013.59,
+   "rank": 0.75,
+   "oof_pred": 0.8121
+  },
+  {
+   "sequence": "PFGPD",
+   "paper": "10.3390/md17040224",
+   "value": 1505.93,
+   "rank": 1.0,
+   "oof_pred": 0.5842
+  },
+  {
+   "sequence": "PYGAKG",
+   "paper": "10.3390/md17040224",
+   "value": 5107.38,
+   "rank": 0.5,
+   "oof_pred": 0.6787
+  },
+  {
+   "sequence": "YGPM",
+   "paper": "10.3390/md17040224",
+   "value": 1544.44,
+   "rank": 0.875,
+   "oof_pred": 0.6493
+  },
+  {
+   "sequence": "CYIE",
+   "paper": "10.3390/md17050251",
+   "value": 2470.5,
+   "rank": 0.4,
+   "oof_pred": 0.9573
+  },
+  {
+   "sequence": "EPLSD",
+   "paper": "10.3390/md17050251",
+   "value": 2199.38,
+   "rank": 0.6,
+   "oof_pred": 0.2543
+  },
+  {
+   "sequence": "EPVV",
+   "paper": "10.3390/md17050251",
+   "value": 2555.16,
+   "rank": 0.2,
+   "oof_pred": 0.5604
+  },
+  {
+   "sequence": "MDLFTE",
+   "paper": "10.3390/md17050251",
+   "value": 702.62,
+   "rank": 0.8,
+   "oof_pred": 0.5657
+  },
+  {
+   "sequence": "WPPD",
+   "paper": "10.3390/md17050251",
+   "value": 701.45,
+   "rank": 1.0,
+   "oof_pred": 0.6212
+  },
+  {
+   "sequence": "FGYDWW",
+   "paper": "10.3390/md17090531",
+   "value": 607.55,
+   "rank": 1.0,
+   "oof_pred": 0.6445
+  },
+  {
+   "sequence": "PELDW",
+   "paper": "10.3390/md17090531",
+   "value": 2324.18,
+   "rank": 0.25,
+   "oof_pred": 0.8195
+  },
+  {
+   "sequence": "WPDHW",
+   "paper": "10.3390/md17090531",
+   "value": 946.83,
+   "rank": 0.75,
+   "oof_pred": 0.7919
+  },
+  {
+   "sequence": "YLHFW",
+   "paper": "10.3390/md17090531",
+   "value": 1269.03,
+   "rank": 0.5,
+   "oof_pred": 0.835
+  },
+  {
+   "sequence": "DGPKGH",
+   "paper": "10.3390/md17100565",
+   "value": 886.28,
+   "rank": 0.5,
+   "oof_pred": 0.2678
+  },
+  {
+   "sequence": "MLGPFGPS",
+   "paper": "10.3390/md17100565",
+   "value": 832.94,
+   "rank": 1.0,
+   "oof_pred": 0.8241
+  },
+  {
+   "sequence": "DGPEGR",
+   "paper": "10.3390/md18030156",
+   "value": 6737.89,
+   "rank": 0.16666666666666666,
+   "oof_pred": 0.4882
+  },
+  {
+   "sequence": "EGPFGPEG",
+   "paper": "10.3390/md18030156",
+   "value": 469.34,
+   "rank": 1.0,
+   "oof_pred": 0.6985
+  },
+  {
+   "sequence": "GFIGPTE",
+   "paper": "10.3390/md18030156",
+   "value": 625.57,
+   "rank": 0.8333333333333334,
+   "oof_pred": 0.8438
+  },
+  {
+   "sequence": "GPEGPMGLE",
+   "paper": "10.3390/md18030156",
+   "value": 666.37,
+   "rank": 0.6666666666666666,
+   "oof_pred": 0.6149
+  },
+  {
+   "sequence": "IGPLGA",
+   "paper": "10.3390/md18030156",
+   "value": 5624.05,
+   "rank": 0.3333333333333333,
+   "oof_pred": 0.5997
+  },
+  {
+   "sequence": "YGPDGPTG",
+   "paper": "10.3390/md18030156",
+   "value": 2308.75,
+   "rank": 0.5,
+   "oof_pred": 0.9623
+  },
+  {
+   "sequence": "AFLWA",
+   "paper": "10.3390/md19060347",
+   "value": 3346.44,
+   "rank": 0.6,
+   "oof_pred": 0.3903
+  },
+  {
+   "sequence": "EYEA",
+   "paper": "10.3390/md19060347",
+   "value": 2689.16,
+   "rank": 0.7333333333333333,
+   "oof_pred": 0.777
+  },
+  {
+   "sequence": "NGPDPRPSQQ",
+   "paper": "10.3390/md19060347",
+   "value": 6444.89,
+   "rank": 0.3333333333333333,
+   "oof_pred": 0.3802
+  },
+  {
+   "sequence": "NQM",
+   "paper": "10.3390/md19060347",
+   "value": 4333.35,
+   "rank": 0.4666666666666667,
+   "oof_pred": 0.4528
+  },
+  {
+   "sequence": "NVPDM",
+   "paper": "10.3390/md19060347",
+   "value": 8491.19,
+   "rank": 0.26666666666666666,
+   "oof_pred": 0.2956
+  },
+  {
+   "sequence": "NWDDMEPSF",
+   "paper": "10.3390/md19060347",
+   "value": 2658.36,
+   "rank": 0.8,
+   "oof_pred": 0.8199
+  },
+  {
+   "sequence": "NWDDMRIVAV",
+   "paper": "10.3390/md19060347",
+   "value": 5085.47,
+   "rank": 0.4,
+   "oof_pred": 0.74
+  },
+  {
+   "sequence": "QNPT",
+   "paper": "10.3390/md19060347",
+   "value": 15697.96,
+   "rank": 0.06666666666666667,
+   "oof_pred": 0.3746
+  },
+  {
+   "sequence": "QYPPMQY",
+   "paper": "10.3390/md19060347",
+   "value": 1671.71,
+   "rank": 1.0,
+   "oof_pred": 0.8581
+  },
+  {
+   "sequence": "SGPA",
+   "paper": "10.3390/md19060347",
+   "value": 12524.46,
+   "rank": 0.13333333333333333,
+   "oof_pred": 0.4473
+  },
+  {
+   "sequence": "SLPY",
+   "paper": "10.3390/md19060347",
+   "value": 2469.46,
+   "rank": 0.8666666666666667,
+   "oof_pred": 0.651
+  },
+  {
+   "sequence": "TFPIYDPQ",
+   "paper": "10.3390/md19060347",
+   "value": 2179.76,
+   "rank": 0.9333333333333333,
+   "oof_pred": 0.7399
+  },
+  {
+   "sequence": "WDDMERLVMI",
+   "paper": "10.3390/md19060347",
+   "value": 3611.65,
+   "rank": 0.5333333333333333,
+   "oof_pred": 0.7514
+  },
+  {
+   "sequence": "WFPM",
+   "paper": "10.3390/md19060347",
+   "value": 9260.23,
+   "rank": 0.2,
+   "oof_pred": 0.5942
+  },
+  {
+   "sequence": "YMNF",
+   "paper": "10.3390/md19060347",
+   "value": 2916.83,
+   "rank": 0.6666666666666666,
+   "oof_pred": 0.3788
+  },
+  {
+   "sequence": "GDRGD",
+   "paper": "10.3390/md20100626",
+   "value": 2342.69,
+   "rank": 0.9,
+   "oof_pred": 0.4823
+  },
+  {
+   "sequence": "GEEGD",
+   "paper": "10.3390/md20100626",
+   "value": 4545.04,
+   "rank": 0.3,
+   "oof_pred": 0.5878
+  },
+  {
+   "sequence": "GEGER",
+   "paper": "10.3390/md20100626",
+   "value": 3595.49,
+   "rank": 0.6,
+   "oof_pred": 0.495
+  },
+  {
+   "sequence": "GEGQR",
+   "paper": "10.3390/md20100626",
+   "value": 4139.34,
+   "rank": 0.4,
+   "oof_pred": 0.5221
+  },
+  {
+   "sequence": "GLN",
+   "paper": "10.3390/md20100626",
+   "value": 10603.69,
+   "rank": 0.1,
+   "oof_pred": 0.3517
+  },
+  {
+   "sequence": "GPGLM",
+   "paper": "10.3390/md20100626",
+   "value": 2427.99,
+   "rank": 0.8,
+   "oof_pred": 0.3337
+  },
+  {
+   "sequence": "GPQ",
+   "paper": "10.3390/md20100626",
+   "value": 3951.45,
+   "rank": 0.5,
+   "oof_pred": 0.0953
+  },
+  {
+   "sequence": "PKK",
+   "paper": "10.3390/md20100626",
+   "value": 2634.32,
+   "rank": 0.7,
+   "oof_pred": 0.4632
+  },
+  {
+   "sequence": "QGD",
+   "paper": "10.3390/md20100626",
+   "value": 5868.9,
+   "rank": 0.2,
+   "oof_pred": 0.5878
+  },
+  {
+   "sequence": "YEGGD",
+   "paper": "10.3390/md20100626",
+   "value": 1969.63,
+   "rank": 1.0,
+   "oof_pred": 0.6329
+  },
+  {
+   "sequence": "AGPAS",
+   "paper": "10.3390/md21030169",
+   "value": 21603.17,
+   "rank": 0.375,
+   "oof_pred": 0.5785
+  },
+  {
+   "sequence": "AKPAT",
+   "paper": "10.3390/md21030169",
+   "value": 28707.73,
+   "rank": 0.25,
+   "oof_pred": 0.5162
+  },
+  {
+   "sequence": "ARW",
+   "paper": "10.3390/md21030169",
+   "value": 1792.55,
+   "rank": 1.0,
+   "oof_pred": 0.9179
+  },
+  {
+   "sequence": "DPAGP",
+   "paper": "10.3390/md21030169",
+   "value": 15639.22,
+   "rank": 0.5625,
+   "oof_pred": 0.6125
+  },
+  {
+   "sequence": "DPT",
+   "paper": "10.3390/md21030169",
+   "value": 13438.51,
+   "rank": 0.625,
+   "oof_pred": 0.27
+  },
+  {
+   "sequence": "FPGPT",
+   "paper": "10.3390/md21030169",
+   "value": 21291.3,
+   "rank": 0.4375,
+   "oof_pred": 0.7438
+  },
+  {
+   "sequence": "GPGPHGPSGP",
+   "paper": "10.3390/md21030169",
+   "value": 8973.69,
+   "rank": 0.75,
+   "oof_pred": 0.5999
+  },
+  {
+   "sequence": "GPGPT",
+   "paper": "10.3390/md21030169",
+   "value": 32747.62,
+   "rank": 0.1875,
+   "oof_pred": 0.5124
+  },
+  {
+   "sequence": "GPK",
+   "paper": "10.3390/md21030169",
+   "value": 36468.15,
+   "rank": 0.125,
+   "oof_pred": 0.5061
+  },
+  {
+   "sequence": "GPT",
+   "paper": "10.3390/md21030169",
+   "value": 38124.36,
+   "rank": 0.0625,
+   "oof_pred": 0.2512
+  },
+  {
+   "sequence": "GPTE",
+   "paper": "10.3390/md21030169",
+   "value": 23422.64,
+   "rank": 0.3125,
+   "oof_pred": 0.2835
+  },
+  {
+   "sequence": "GRW",
+   "paper": "10.3390/md21030169",
+   "value": 2523.89,
+   "rank": 0.9375,
+   "oof_pred": 0.9222
+  },
+  {
+   "sequence": "HRE",
+   "paper": "10.3390/md21030169",
+   "value": 11882.88,
+   "rank": 0.6875,
+   "oof_pred": 0.5214
+  },
+  {
+   "sequence": "IGPAS",
+   "paper": "10.3390/md21030169",
+   "value": 18488.94,
+   "rank": 0.5,
+   "oof_pred": 0.3555
+  },
+  {
+   "sequence": "QDYD",
+   "paper": "10.3390/md21030169",
+   "value": 5550.96,
+   "rank": 0.875,
+   "oof_pred": 0.9346
+  },
+  {
+   "sequence": "YPAGP",
+   "paper": "10.3390/md21030169",
+   "value": 5605.7,
+   "rank": 0.8125,
+   "oof_pred": 0.7329
+  },
+  {
+   "sequence": "EEHLCFR",
+   "paper": "10.3390/molecules28072952",
+   "value": 28.96,
+   "rank": 1.0,
+   "oof_pred": 0.5841
+  },
+  {
+   "sequence": "TFY",
+   "paper": "10.3390/molecules28072952",
+   "value": 3476.32,
+   "rank": 0.5,
+   "oof_pred": 0.6525
+  }
+ ],
+ "note": "fixed 版: 2026-12-18 训练并冻结 (官方口径); 该版对 1,693 条核桃池全量打分 (results/walnut_pool_scores.csv) 所得 reco top-12 即送合成 的 12 条。2026-12-21 的扩编头 (expanded) 只用于敏感性分析。"
+}
