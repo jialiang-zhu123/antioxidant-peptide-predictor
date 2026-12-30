@@ -1,22 +1,23 @@
 # -*- coding: utf-8 -*-
-"""06: 融合判别分数与三终点效价秩, 输出核桃候选池最终排序.
+"""Score the walnut peptide pool with the three-layer fusion scheme.
 
-输入:
-  models/discovery/walnut_scores_{base,pu,pu_mmd}.csv  (判别模型三臂 5 折均值)
-  models/{frap,dpph,abts}_head_gbr.joblib              (fixed 官方效价头, 默认)
-输出:
-  results/walnut_pool_scores.csv                       (默认, fixed 官方口径)
+Inputs
+    models/discovery/walnut_scores_{base,pu,pu_mmd}.csv
+        discovery-layer scores per arm (5-fold mean); each file also carries the
+        conformal p-value and the known_active flag of every sequence.
+    models/{frap,dpph,abts}_head_gbr*.joblib
+        endpoint potency heads.
 
-  --variant expanded  改用 models/*_head_gbr_expanded.joblib (扩编版 v3, 仅敏感性分析),
-                      输出 results/walnut_pool_scores_expanded.csv
+Outputs
+    results/walnut_pool_scores.csv            default (release heads)
+    results/walnut_pool_scores_expanded.csv   with --variant expanded
 
-口径:
-  disc = 0.6*s_base + 0.2*s_pu + 0.2*s_pu_mmd
-  main_rank: tier0 (W/Y) -> max(DPPH, ABTS); tier1 (C/H) -> FRAP;
-             tier2 -> 三终点均值
-  reco = 0.45*disc + 0.35*main_rank + 0.20*tier_weight
-
-注意: 两口径的 disc 列完全相同 (判别层冻结分数), 只有效价秩与 reco 不同。
+Scoring
+    disc      = 0.6*score_base + 0.2*score_pu + 0.2*score_pu_mmd
+    main_rank = tier0 (W/Y): max(DPPH, ABTS)
+                tier1 (C/H): FRAP
+                tier2      : mean(FRAP, DPPH, ABTS)
+    reco      = 0.45*disc + 0.35*main_rank + 0.20*tier_weight
 """
 import argparse
 import os
@@ -32,14 +33,19 @@ sys.path.insert(0, SRC)
 from potency_features import comp_feats  # noqa: E402
 
 sys.stdout.reconfigure(encoding='utf-8')
+
+# peptides already reported or used in earlier experimental batches
 OCCUPIED = {'GPRPPV', 'AGEEIPAA', 'PHHDPPARNL', 'FGPRPPVS', 'PPGV', 'LTPAL',
             'LGPGL', 'EEDSGAEEL', 'PLPVL', 'PSPGW',
             'WHP', 'GHH', 'HGY', 'GHHF', 'YPYLR', 'EGPY'}
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--variant', choices=['fixed', 'expanded'], default='fixed')
+    ap = argparse.ArgumentParser(
+        description='Fuse discovery scores with potency ranks.')
+    ap.add_argument('--variant', choices=['fixed', 'expanded'], default='fixed',
+                    help='fixed: release heads (default); '
+                         'expanded: expanded head set, sensitivity analysis only')
     a = ap.parse_args()
     tag = '' if a.variant == 'fixed' else '_expanded'
 
@@ -85,8 +91,7 @@ def main():
     out_path = os.path.join(B, 'results',
                             f'walnut_pool_scores{tag}.csv')
     out[cols].to_csv(out_path, index=False, encoding='utf-8-sig')
-    print(f'融合打分 ({a.variant}) {len(out)} 条 -> '
-          f'{os.path.relpath(out_path, B)}')
+    print(f'wrote {len(out)} rows -> {os.path.relpath(out_path, B)}')
     print(out[cols].head(12).to_string(index=False))
 
 

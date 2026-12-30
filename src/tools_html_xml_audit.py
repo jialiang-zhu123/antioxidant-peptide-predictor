@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""p62: 二轮全量审计 — HTML 与 XML 一并跑肽级活性句段."""
+"""二轮全量审计 — HTML 与 XML 一并跑肽级活性句段."""
 import os
 import re
 import sys

@@ -1,11 +1,11 @@
 {
  "endpoint": "DPPH",
- "version": "fixed (2026-12-18 送合成冻结版; 官方口径)",
- "length_filter": "无 (未施加长度过滤: FRAP 196 行含 5 行 11-16 aa, DPPH 90 行含 4 行 12-16 aa; 与现存冻结 joblib 一致)",
- "target": "篇内百分位秩 (单位无关)",
- "direction": "value 越小越强 (uM IC50), 强=秩1",
+ "version": "fixed (frozen for synthesis, 2026-12-18)",
+ "length_filter": "none (9 peptides of 11-16 aa retained)",
+ "target": "within-paper percentile rank",
+ "direction": "smaller value = stronger (uM IC50)",
  "rank_rule": "groupby(paper).value.rank(pct=True, ascending=False)",
- "features": "comp26 (AAC20+疏水/芳香/极性/电荷率+MW+len)",
+ "features": "comp26",
  "model_hp": {
   "n_estimators": 200,
   "max_depth": 2,
@@ -34,12 +34,12 @@
   "10.3390/molecules28072952": 2
  },
  "excluded_papers": [],
- "exclusion_rationale": "送合成冻结版不含跨篇剔除; 2026-12-21 扩编版 (expanded, 392 行) 剔除 3 篇化学型断层篇目, 见 *_crosspaper_frozen_expanded.json",
+ "exclusion_rationale": "no paper exclusion",
  "E1_loo": {
   "rho": 0.409,
   "p_analytic": 6.3e-05
  },
- "E1_note": "全量逐条留一 (无主篇, 最严口径)",
+ "E1_note": "leave-one-peptide-out",
  "E2_leave_paper_out": {
   "10.3390/antiox15101338": {
    "n": 3,
@@ -112,8 +112,6 @@
    "p": NaN
   }
  },
- "sensitivity": "扩编版 expanded (392 行: FRAP 191/4篇, DPPH 106/22篇, ABTS 95/18篇) LOO rho = 0.672 / 0.425 / 0.345; 仅作敏感性分析, 非送合成/官方口径",
- "joblib_refit_max_abs_diff": 0.0,
  "per_peptide_oof": [
   {
    "sequence": "FPALLF",
@@ -746,5 +744,6 @@
    "oof_pred": 0.6525
   }
  ],
- "note": "fixed 版: 2026-12-18 训练并冻结 (官方口径); 该版对 1,693 条核桃池全量打分 (results/walnut_pool_scores.csv) 所得 reco top-12 即送合成 的 12 条。2026-12-21 的扩编头 (expanded) 只用于敏感性分析。"
+ "sensitivity": "expanded heads (392 rows) give leave-one-out rho 0.672 (FRAP) / 0.425 (DPPH) / 0.345 (ABTS)",
+ "note": "release heads: the 1,693-peptide ranking in results/walnut_pool_scores.csv is produced from these; its top 12 peptides were selected for synthesis"
 }

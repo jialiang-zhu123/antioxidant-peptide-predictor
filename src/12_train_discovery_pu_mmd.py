@@ -1,33 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""12_train_discovery_pu_mmd.py — 判别模型正式版 (v3 clean, 231 条干净扩编正例)
+"""Train the TA-GNN discovery model (three arms, five folds each).
 
-相对基线脚本的改动：把 231 条干净文献扩编正例（AOXP dataPOS/test2,
-Zhang et al., ACS Omega 2026, DOI 10.1021/acsomega.6c07491；来源
-data/discovery/extra_pos_clean_candidates.csv 中 keep & final_keep 为真）
-加入 PU 正例池：
-  - PU 正例池 = AOPP train pos + 231 clean extra（y_train 置 1）
-  - π 估计正例池同步扩编
-  - 检索特征 ref_pos = AnOx pos + clean extra（同序列剔除不变）
-  - 每折训练正例 = 折内 AOPP pos + 全量 clean extra（extra 不参与折切分/验证）
-其余协议（nnPU/MMD/检索/保形/评估口径）与原版完全一致。
-输出目录 models/discovery/（checkpoints/ 下保存 15 个权重文件）。
+Arms share the fold split, architecture and hyper-parameters and differ only in
+the loss:
+    base     BCE with pos_weight 1.1
+    pu       non-negative PU risk (nnPU)
+    pu_mmd   nnPU + MMD alignment between the AOPP source domain and the
+             unlabelled walnut pool
 
-技术四项与原版一致：
-  1. nnPU 风险估计（正例-未标注学习）：AOPP 阴性只当"未标注"，不再当"证实无活性"。
-       risk = pi*L_pos + max(0, L_unlab - pi*L_pos)      (Kiryo et al. 2017)
-       pi 由 pos-vs-unlab 分类器的 OOF 概率均值估计（Elkan-Noto），训练前一次性冻结。
-  2. MMD 域对齐：源域=AOPP 批次表征，目标域=核桃 1693 条无标签表征（fused 空间多尺度 RBF）。
-  3. 检索增强：AnOx 文献活性库上的 ESM-kNN 打分作为模型输入分支（ml_probs, 4 维），
-       查询序列与参照序列完全同序列时自动剔除（防自匹配泄漏）。
-  4. 保形预测：训练后在 OOF 负例上做 Mondrian(按长度) 保形，输出核桃池的 p 值/可声明集合。
+Positive pool: AOPP training positives plus 231 curated literature positives
+(DOI 10.1021/acsomega.6c07491; rows flagged keep and final_keep in
+data/discovery/extra_pos_clean_candidates.csv). The extra positives are added to
+every training fold and never used for validation or model selection. The
+positive prior pi is estimated once (Elkan-Noto) and frozen before training.
+Unlabelled pool: AOPP training negatives plus the 1,693 walnut peptides.
+Conformal p-values use Mondrian calibration by peptide length on OOF negatives.
 
-对照臂（同一 5 折、同一架构/超参，唯一差别是损失）：
-  base     : BCE(pos_weight=1.1)                 —— 现行做法
-  pu       : nnPU
-  pu_mmd   : nnPU + MMD
-
-评估：AOPP OOF / AOPP test / 核桃池 / GSH-GSSG 方向（T9 已废弃，脚本保留空集分支）。
+Outputs: models/discovery/ (report.json, per-arm pool scores, 15 checkpoints
+under checkpoints/).
 """
 import argparse
 import copy
@@ -105,7 +96,7 @@ def load_all():
     S = {k: ids(k) for k in ('aopp_train_pos', 'aopp_train_neg', 'aopp_test_pos',
                              'aopp_test_neg', 'anox_pos', 'anox_random',
                              't9_pos', 't9_neg', 'walnut', 'gsh_gssg')}
-    # 注入 231 条干净文献扩编正例 (AOXP dataPOS/test2, Zhang et al., ACS Omega 2026)
+    # add the 231 curated literature positives (DOI 10.1021/acsomega.6c07491)
     ce = np.load(os.path.join(D, 'clean_extra_features.npz'), allow_pickle=True)
     ex_seqs = [str(x) for x in ce['seqs']]
     assert not (set(ex_seqs) & set(seqs)), '扩编正例与特征库序列重合'

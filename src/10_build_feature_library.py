@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""sota_stack_build.py — 统一特征库（PU 管线候选打分版）
+"""Build the shared feature library for the discovery layer.
 
 把所有参与 TA-GNN-PU 管线的肽集合编码成同一份特征矩阵，落盘缓存：
   ESM-2 650M 冻结权重 mean-pool (1280)
   SeqV5 (3075) / CVoCA (336) / 拓扑 (32)
 
-集合（与 tagnn_pu_retrain_v3.py 对齐）：
+Peptide sets:
   aopp_train_pos / aopp_train_neg / aopp_test_pos / aopp_test_neg  (aob_total_3022.xlsx)
   extra_pos_v3  (train_expand_lit506.csv 清洗: 去 AOPP 去核桃)
   anox_pos      (amp_data/antioxidant_peptides.csv 38 条)
@@ -63,7 +63,7 @@ def extract_walnut_from_predict_input():
 def main():
     t_start = time.time()
     log('=' * 60)
-    log('sota_stack_build — PU 管线候选打分版')
+    log('feature library build')
     log('=' * 60)
 
     # ---------- 1. AOPP 3022 ----------

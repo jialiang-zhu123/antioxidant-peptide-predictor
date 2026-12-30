@@ -1,11 +1,11 @@
 {
  "endpoint": "DPPH",
- "version": "expanded (v3 三终点扩编版; 仅敏感性分析, 非官方口径)",
+ "version": "expanded (sensitivity analysis only)",
  "length_filter": "2 <= len <= 10",
- "target": "篇内百分位秩 (单位无关)",
- "direction": "value 越小越强 (uM IC50), 强=秩1",
+ "target": "within-paper percentile rank",
+ "direction": "smaller value = stronger (uM IC50)",
  "rank_rule": "groupby(paper).value.rank(pct=True, ascending=False)",
- "features": "comp26 (AAC20+疏水/芳香/极性/电荷率+MW+len)",
+ "features": "comp26",
  "model_hp": {
   "n_estimators": 200,
   "max_depth": 2,
@@ -14,6 +14,7 @@
   "random_state": 0
  },
  "model_file": "dpph_head_gbr_expanded.joblib",
+ "training_table": "data/training_data_expanded.csv",
  "n_peptides": 106,
  "n_papers": 22,
  "papers": {
@@ -44,17 +45,52 @@
   "10.1016/j.fochx.2026.104070",
   "10.3390/metabo14060298"
  ],
- "exclusion_rationale": "p64 逐篇诊断 E2<0 (跨篇迁移失败), p65 敏感性分析确认剔除后 ρ 恢复超基线; 3 篇为化学型断层 (酸性超短肽/白酒渣寡肽/鲍鱼肽)",
+ "exclusion_rationale": "three chemically distinct papers with negative leave-paper-out correlation excluded",
  "E1_loo": {
   "rho": 0.425,
   "p_analytic": 6e-06
  },
- "E1_note": "全量逐条留一 (无主篇, 最严口径)",
+ "E1_note": "leave-one-peptide-out",
  "E2_leave_paper_out": {
   "10.1002/fsn3.3058": {
    "n": 5,
    "rho": 0.4,
    "p": 0.5046
+  },
+  "10.1016/j.jfda.2015.11.010": {
+   "n": 1,
+   "rho": NaN,
+   "p": NaN
+  },
+  "10.1038/s41598-020-78319-w": {
+   "n": 4,
+   "rho": 0.8,
+   "p": 0.2
+  },
+  "10.3390/antiox14111314": {
+   "n": 3,
+   "rho": -0.5,
+   "p": 0.6667
+  },
+  "10.3390/antiox15101338": {
+   "n": 3,
+   "rho": 1.0,
+   "p": 0.0
+  },
+  "10.3390/antiox15111481": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
+  },
+  "10.3390/foods14244220": {
+   "n": 1,
+   "rho": NaN,
+   "p": NaN
+  },
+  "10.3390/foods15193488": {
+   "n": 3,
+   "rho": 1.0,
+   "p": 0.0
   },
   "10.3390/md17010023": {
    "n": 7,
@@ -76,6 +112,16 @@
    "rho": 0.2,
    "p": 0.7471
   },
+  "10.3390/md17090531": {
+   "n": 4,
+   "rho": 0.4,
+   "p": 0.6
+  },
+  "10.3390/md17100565": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
+  },
   "10.3390/md18030156": {
    "n": 6,
    "rho": 0.714,
@@ -95,9 +141,28 @@
    "n": 16,
    "rho": 0.615,
    "p": 0.0113
+  },
+  "10.3390/molecules23010094": {
+   "n": 1,
+   "rho": NaN,
+   "p": NaN
+  },
+  "10.3390/molecules24101946": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
+  },
+  "10.3390/molecules24163004": {
+   "n": 1,
+   "rho": NaN,
+   "p": NaN
+  },
+  "10.3390/molecules28072952": {
+   "n": 2,
+   "rho": 1.0,
+   "p": NaN
   }
  },
- "sensitivity": "对照: 含3篇化学型断层篇目的全量口径 DPPH rho=0.333 (n=119/24篇)",
  "per_peptide_oof": [
   {
    "sequence": "FPALLF",
@@ -842,6 +907,5 @@
    "oof_pred": 0.7547
   }
  ],
- "note": "v3 正式版: p47 三终点库 + 2026-12-21 扩编 22 篇文献数据, 训练域 2-10 肽; HO(羟自由基)/O2(超氧阴离子)两头因文献肽级样本不足(E1 无信号)经用户决定移除, 其数据保留在 endpoint_heads_training_data_v2.csv 与 v2 制品存档中, 待实验回填后再启用。",
- "official_note": "官方/送合成口径为 fixed 版 (347 行) — 见 *_crosspaper_frozen_fixed.json; 本扩编版仅用于敏感性分析"
+ "official_note": "the release head set is fixed (347 rows); this expanded set is for sensitivity analysis only"
 }

@@ -11,7 +11,7 @@
 | 口径 | 训练表 | 行数（FRAP / DPPH / ABTS） | 预处理 | 效价头 | 全池打分 |
 |---|---|---|---|---|---|
 | **fixed（官方）** | `data/training_data_fixed.csv` | 347（196/4 篇 · 90/14 篇 · 61/9 篇） | 不设长度过滤、不做跨篇剔除 | `models/{frap,dpph,abts}_head_gbr.joblib` + `*_crosspaper_frozen_fixed.json` | `results/walnut_pool_scores.csv` |
-| expanded（敏感性） | `data/training_data_expanded.csv` | 392（191/4 篇 · 106/22 篇 · 95/18 篇） | 2 ≤ len ≤ 10，另剔 3 篇化学型断层论文 | `models/*_head_gbr_expanded.joblib` + `*_crosspaper_frozen_expanded.json` | `results/walnut_pool_scores_expanded.csv` |
+| expanded（敏感性） | `data/training_data_expanded.csv` | 392（191/4 篇 · 106/22 篇 · 95/18 篇） | 2 ≤ len ≤ 10，另剔 3 篇化学型差异较大的论文 | `models/*_head_gbr_expanded.joblib` + `*_crosspaper_frozen_expanded.json` | `results/walnut_pool_scores_expanded.csv` |
 
 - **fixed 是 2026-12-18 训练并冻结、当日用于对 1,693 条核桃池全量打分的版本**；该排序 `reco` 第 1–12 名即已委托合成的 12 条肽（见下表）。
 - expanded 是 2026-12-21 用扩编文献（467 行全端点表 → 三终点 → 2–10 过滤 → 剔 3 篇）重训的版本，仅用于检验结论对训练集定义的敏感性。
@@ -64,7 +64,7 @@ reco      = 0.45·disc + 0.35·main_rank + 0.20·tier_weight
 
 **训练协议**（`src/12_train_discovery_pu_mmd.py`）：GAT 图编码器（3 层 × 4 头 × 128）+ 序列 Text-CNN/BiGRU 分支 + ESM 投影 + MLP 门控融合 + 短肽专家头。
 
-- 正例：AOPP 训练正例 1,208 条 + 231 条可溯源文献干净正例（AOXP，Zhang et al., ACS Omega 2026, DOI 10.1021/acsomega.6c07491），后者经 AnOxPePred/AnOxPP 阴性证据、泄漏集、长度 > 30 过滤；
+- 正例：AOPP 训练正例 1,208 条 + 231 条可溯源文献干净正例（AOXP，DOI 10.1021/acsomega.6c07491），后者经 AnOxPePred/AnOxPP 阴性证据、泄漏集、长度 > 30 过滤；
 - 无标记池：AOPP 训练负例 1,208 条 + 1,693 条核桃肽；
 - 正类先验 π 由 LightGBM PU 分类器按 Elkan-Noto 估计（π = 0.600）；
 - 5 折分层划分只在 AOPP 上做（seed 42），231 条扩编正例加入每个训练折、绝不用于验证或选模；
@@ -91,13 +91,13 @@ reco      = 0.45·disc + 0.35·main_rank + 0.20·tier_weight
 
 | 终点 | 肽数 | 论文数 | 留一（LOO）Spearman ρ | p | 备注 |
 |---|---|---|---|---|---|
-| FRAP | 196 | 4 | **0.683** | 2.85×10⁻²⁸ | 主论文（Tian 2015, n=172）内部留一、其余 3 篇一起训练口径：**0.727** |
+| FRAP | 196 | 4 | **0.683** | 2.85×10⁻²⁸ | 最大单篇（n=172）内部留一、其余 3 篇一起训练口径：**0.727** |
 | DPPH | 90 | 14 | **0.409** | 6.3×10⁻⁵ | — |
 | ABTS | 61 | 9 | **0.389** | 1.9×10⁻³ | — |
 
 **扩编（expanded）敏感性对照**：FRAP 191/4 篇 ρ=0.672；DPPH 106/22 篇 ρ=0.425；ABTS 95/18 篇 ρ=0.345。两口径的完整对照（含"未剔篇的 2–10 全量口径"）由 `src/05_sensitivity_analysis.py` 重算；`src/04_verification.py` 可从 `data/training_data_fixed.csv` 复算上表三个 LOO 值、核对 `n_peptides` 与冻结 JSON 一致，并检查随仓库分发的 `.joblib` 与全量重拟合的预测逐点一致（maxdiff = 0）。
 
-**化学型断裂的三篇论文**（鲢鱼骨胶原酸性超短肽、白酒渣寡肽、鲍鱼肽）在逐篇诊断中跨篇迁移失败（E2 < 0），expanded 口径将其剔除后在 2–10 aa 子集上 ρ 回升（DPPH 0.333 → 0.425，ABTS 0.275 → 0.345），故仅见于 expanded 敏感性版本；官方 fixed 版保持送合成时的原始定义不动。羟自由基、超氧阴离子两个探索性终点因肽级文献不足（22 / 11 行、无 LOO 信号）不建官方模型，数据保留在 `training_data_all_endpoints.csv`。
+expanded 口径剔除的三篇论文化学型与其余数据差异较大，在逐篇诊断中跨篇迁移失败（E2 < 0），expanded 口径将其剔除后在 2–10 aa 子集上 ρ 回升（DPPH 0.333 → 0.425，ABTS 0.275 → 0.345），故仅见于 expanded 敏感性版本；fixed 版保持送合成时的原始定义不动。羟自由基、超氧阴离子两个探索性终点因肽级文献不足（22 / 11 行、无 LOO 信号）不建官方模型，数据保留在 `training_data_all_endpoints.csv`。
 
 ## 仓库里有什么
 
